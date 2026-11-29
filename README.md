@@ -78,7 +78,7 @@ the whole mission:
 
 `None` means unknown. It is never a reason to skip a mission.
 
-An agent reads the coverage before searching; the rules are in `.cursor/skills/lc-discovery/SKILL.md` (section "Coverage of a mission"). The coverage values are produced by the developer tools in `tools/` (extra `tools`).
+An agent reads the coverage before searching; the rules are in `.cursor/skills/lc-discovery/SKILL.md` (section "Coverage of a mission"). The coverage values are produced by the developer tools in `tools/` (extra `tools`). To see a mission's sky footprint on a real survey, `python -m lc_discovery.coverage_view <mission_id>` writes an Aladin Lite page (optional extra `coverage`; semi-internal; viewing needs internet).
 
 `capabilities` is a set of flags:
 

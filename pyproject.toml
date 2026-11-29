@@ -26,6 +26,7 @@ kepler_k2 = ["lightkurve"]
 asassn = ["skypatrol @ git+https://github.com/olgavoz1971/skypatrol.git@master"]
 scripts = ["astroquery"]
 tools = ["mocpy", "tess-point"]
+coverage = ["mocpy"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

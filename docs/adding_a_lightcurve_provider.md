@@ -170,6 +170,7 @@ generated module in the provider:
 | `fetch_registry_coverage.py <provider> <ivoid>` | `providers/<provider>/registry_coverage.py` | Missions with a Registry record that has coverage rows (RegTAP, `pyvo`). |
 | `build_sky_zones.py` | `shared/sky_zones.py` | Declination bands (MOCpy). |
 | `build_tess_coverage.py` | `providers/tess/coverage_data.py` | TESS footprint from `tess-point` (MOCpy). |
+| `build_kepler_k2_coverage.py` | `providers/kepler_k2/coverage_data.py` | Kepler and K2 footprint, lowered from the FITS MOC in `tools/kepler_k2_coverage/`. |
 | `fetch_filter_coverage.py` | `shared/filter_spectral_coverage.py` | Rough spectral limits from `ivo://astro.upjs/filters/q/main`. |
 
 How an agent uses coverage is described in `.cursor/skills/lc-discovery/SKILL.md`.

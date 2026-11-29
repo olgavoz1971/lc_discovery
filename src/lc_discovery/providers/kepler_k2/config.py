@@ -56,6 +56,14 @@ ELECTRON_S_ZERO_POINT_FLUX = 1.0
 # columns and on the zero point (as in the TESS provider).
 ELECTRON_S_ZERO_POINT_FLUX_UNIT = "count/s"
 
+# Time coverage in whole MJD days, rounded outward (docs/providers/kepler_k2.md, section 5).
+# Kepler: first MAST product t_min 54953.04 (2009-05-02); last t_max 56423.50 (2013-05-11, a few
+# days after the end of the prime mission quoted on the Kepler data-products page, 2013-05-08).
+# K2: campaign 0 t_min 56728.01 (2014-03-08) to campaign 19 t_max 58387.02 (2018-09-26), both from
+# MAST. The engineering test of February 2014 has no K2 pipeline product on MAST.
+KEPLER_TIME_COVERAGE_MJD = (54953.0, 56424.0)
+K2_TIME_COVERAGE_MJD = (56728.0, 58388.0)
+
 FIELD_MISSION = "mission"
 FIELD_SEGMENT = "segment"
 FIELD_PART = "part"

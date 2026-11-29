@@ -341,3 +341,28 @@ def test_mast_calls_have_a_wall_clock_limit():
     with pytest.raises(ArchiveUnreachableError, match="did not answer"):
         call_with_timeout(release.wait, timeout_sec=0.2)
     release.set()
+
+
+def test_coverage_is_two_time_intervals_and_a_moc():
+    """Kepler and K2 are separate intervals; the footprint is one MOC string."""
+    descriptor = {m.mission_id: m for m in list_missions()}["kepler_k2"]
+    coverage = descriptor.coverage
+    assert coverage.temporal == ((54953.0, 56424.0), (56728.0, 58388.0))
+    assert coverage.waveband == ("Optical",)
+    assert coverage.spatial and coverage.spectral is None
+
+
+def test_footprint_holds_known_targets_and_not_other_fields():
+    """The declared MOC contains Kepler and K2 targets and not M31 or Polaris."""
+    mocpy = pytest.importorskip("mocpy")
+    import astropy.units as u
+
+    moc = mocpy.MOC.from_string(
+        {m.mission_id: m for m in list_missions()}["kepler_k2"].coverage.spatial
+    )
+    inside = {"KIC 3228863": (289.77477, 38.36681), "EPIC 210437941": (58.016865, 14.287523)}
+    for name, (ra, dec) in inside.items():
+        assert moc.contains_lonlat(ra * u.deg, dec * u.deg)[0], name
+    for name, (ra, dec) in {"M31": (10.68, 41.27), "Polaris": (37.95, 89.26)}.items():
+        assert not moc.contains_lonlat(ra * u.deg, dec * u.deg)[0], name
+    assert 0.0 < moc.sky_fraction < 0.1

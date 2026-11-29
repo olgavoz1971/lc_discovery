@@ -158,9 +158,58 @@ or `e-/s` for these columns.
 | Does the time claim BKJD / TDB consistently? | this plugin (explicit error otherwise) |
 | Which series is the default? Does the median flux magnitude agree with `kepmag`? | the caller |
 
-## 5. Postponed
+## 5. Coverage
 
-- **Coverage** (`coverage.spatial`, `temporal`, `spectral` are `None`): Kepler and K2 differ in
-  time and in sky. A union can be used for simplicity. Waveband is optical. See `docs/TODO.md` of
-  the host project.
-- Default and maximum cone radius for Kepler (pixel size about 4 arcsec) are the TESS values.
+`list_missions()` reports the coverage of the whole mission, not of one star.
+
+**Time** (`coverage.temporal`, two intervals in MJD, whole days rounded outward, with a gap of
+about 300 days between them):
+
+| Interval | MJD | Dates | Source |
+|---|---|---|---|
+| Kepler | 54953 to 56424 | 2009-05-02 to 2013-05-11 | MAST: first product `t_min` 54953.04, last `t_max` 56423.50 |
+| K2 | 56728 to 58388 | 2014-03-08 to 2018-09-26 | MAST: campaign 0 `t_min` 56728.01, campaign 19 `t_max` 58387.02 |
+
+The maintainer's report (`kepler_k2_coverage_report.md`, section 4) gives the prime mission end as
+2013-05-08 (Kepler data-products page; K2fov says 2013-05-14). MAST holds data until 2013-05-11,
+so the archive value is declared. The K2 engineering test (2014-02-04 to 2014-02-13) has **no K2
+pipeline product on MAST** (query on `obs_collection=K2`, author `K2`: nothing before MJD 56700), so
+K2 starts at campaign 0. The gap does not cut any star's light curve: the Kepler field (ecliptic
+latitude about +65 degrees) and the K2 fields (on the ecliptic) do not overlap (intersection 0.000
+deg2 in the report). A K2 target has 28 to 89 days per campaign, some fields were observed in two
+or three campaigns (for example C5 and C18, three years apart).
+
+**Space** (`coverage.spatial`, one IVOA MOC string, ICRS) is the union of the Kepler prime field
+(84 science channels, four roll seasons), K2 campaigns 0 to 19 (channel corners of the published
+`k2-footprint.json`, dead modules excluded) and the K2 engineering test field. It is stored in
+`providers/kepler_k2/coverage_data.py`, written by `tools/build_kepler_k2_coverage.py` from the
+full-resolution MOC in `tools/kepler_k2_coverage/kepler_k2_union.moc.fits` (order 12, 1997 deg2).
+The stored string is **order 8 (2527 deg2, about 80 kB)**: at order 12 the ASCII form has 3.4 MB,
+too large to travel with every `list_missions()` call. A lower order only enlarges the footprint,
+which is the safe direction for a rule that skips a mission only when the target is explicitly
+outside it. The geometry script that builds the FITS MOC, the source report and the FITS itself
+live in `tools/kepler_k2_coverage/`.
+
+What the footprint is and is not (from the report, section 2):
+
+- It says where the instrument pointed, not where a star has data. Only pre-selected targets
+  received pixels (about 150000 in Kepler, about 10000 per K2 campaign). Use the KIC or EPIC id
+  for target availability.
+- The Kepler layer is the footprint over all seasons and includes the sky of modules that failed.
+- The Kepler roll angle in K2fov (20 degrees, "preliminary") put several known Kepler stars off the
+  silicon. The roll was fitted to the header of one target pixel file (KIC 7024511, quarter 11):
+  32.84 degrees for season 0, residual 5 arcsec; nine well-known Kepler hosts fall on silicon at
+  32 to 34 degrees. The fit rests on one header.
+- The engineering field is in the footprint although MAST has no product for it (about 105 deg2).
+- Edges are great-circle arcs between channel corners; the thin seams between the two outputs of a
+  CCD are missing at full resolution (about 1.8% of the published C13 area).
+- Validation in the report: 21 of 21 test positions as expected (Kepler hosts, K2 cluster fields
+  inside; M31, Polaris, the LMC and Sirius outside).
+
+**Spectral** coverage is not declared (`None`). Waveband is optical.
+
+Open points: verify the roll with a full-frame image header per season; the Q8 and Q9 dates
+overlap in the Kepler data-products table (probably a typo of the source); the K2 "first light"
+field (c1001) and campaign 20 (never observed) are not in the footprint.
+
+Other defaults not tuned for Kepler: the default and maximum cone radius are the TESS values.

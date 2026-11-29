@@ -158,7 +158,7 @@ Report to the user: the rows found per mission, which rows are "unknown coverage
 
 | Part | Form | How to test it |
 |---|---|---|
-| `spatial` | MOC string (IVOA ASCII; all sky is `0/0-11`), or `None` | With a MOC library (for example MOCpy: `MOC.from_string(text).contains_lonlat(ra, dec)`; ICRS, degrees). The package does not need MOCpy; if it is not installed, treat space as unknown. |
+| `spatial` | MOC string (IVOA ASCII; all sky is `0/0-11`), or `None` | With a MOC library (for example MOCpy: `MOC.from_string(text).contains_lonlat(ra, dec)`; ICRS, degrees). The package does not need MOCpy; if it is not installed, treat space as unknown. To look at a footprint, run `python -m lc_discovery.coverage_view <mission_id> --out-dir maps`: it writes an Aladin Lite HTML page (needs the `coverage` extra; viewing needs internet access). This view is semi-internal but worth suggesting to the researcher: it shows where a mission looks on a real sky survey. **Warn the user before they open the page:** the viewer is Aladin Lite v3 (WebGL/WASM) and can use a lot of CPU; several open tabs can slow the machine. Suggest one page at a time and closing it when finished. |
 | `temporal` | tuple of `(start, end)` MJD (TDB) intervals, whole days, or `None` | The window `[a, b]` overlaps an interval if `end > a` and `start < b`. An end of `100000` means "still running". |
 | `spectral` | tuple of `(low, high)` energy limits in joules, or `None` | Convert a wavelength with `astropy.units.spectral()`. Rough values only. |
 | `waveband` | tuple of Registry terms (`("Optical",)`) | Compare with the band the user wants. |

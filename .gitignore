@@ -1,5 +1,6 @@
 __pycache__/
 cache/
+inner_docs/
 *.py[cod]
 *.egg-info/
 .eggs/

@@ -15,7 +15,7 @@ from lc_discovery.base import (
 from lc_discovery.catalog_schema import empty_catalog_table
 from lc_discovery.coverage import WAVEBAND_OPTICAL, MissionCoverage
 from lc_discovery.lc_key import decode_lc_key
-from lc_discovery.providers.kepler_k2 import config
+from lc_discovery.providers.kepler_k2 import config, coverage_data
 from lc_discovery.providers.kepler_k2.catalog import map_search_table_to_catalog
 from lc_discovery.providers.kepler_k2.fetch_metadata import votable_from_lightcurve
 from lc_discovery.providers.kepler_k2.ids import (
@@ -50,10 +50,12 @@ class KeplerK2Provider(MissionLightcurveProvider):
         "Where from: MAST. Each product is retrieved on first use and kept as a FITS file in "
         "the shared Lightkurve cache.\n"
         "Bands: one broad optical band, Kepler (Kp, about 420 to 900 nm).\n"
-        "Time coverage: Kepler from May 2009 to May 2013, K2 from March 2014 to October 2018. "
-        "TO CONFIRM: coverage limits and sky footprint are not declared yet.\n"
-        "Sky: the Kepler field and the K2 campaign fields only. Cadence is 30 minutes (long) "
-        "or 1 minute (short); a short-cadence quarter has several files, told apart by Part.\n"
+        "Time coverage: Kepler from 2 May 2009 to 11 May 2013, K2 from 8 March 2014 to 26 "
+        "September 2018, with a gap of about 300 days between them; both are declared as "
+        "separate intervals. A star is in one of the two missions, not both.\n"
+        "Sky: the Kepler field and the K2 campaign fields only (about 2000 deg2 at full "
+        "resolution; the declared footprint is a coarser, slightly larger map, 2500 deg2).\n"
+        "Cadence is 30 minutes (long) or 1 minute (short); a short-cadence quarter has several files, told apart by Part.\n"
         "Calibration: flux in electrons per second gets APPROXIMATE magnitude zero points, "
         "25.1 (Kepler) and 25.3 (K2). They are not issued by the archive and are uncertain by "
         "roughly 0.1 to 0.2 mag. A normalised flux (K2SFF) is anchored at the catalogue Kp "
@@ -75,10 +77,12 @@ class KeplerK2Provider(MissionLightcurveProvider):
     is_subset = False
     subset_description = ""
     group_rank = 1
-    # Coverage is postponed (docs/TODO.md): Kepler and K2 differ in time and sky.
+    # Time: two intervals, Kepler and K2 (a gap of about 300 days lies between them).
+    # Space: union of the Kepler field and the K2 campaign fields (tools/build_kepler_k2_coverage.py).
+    # Spectral coverage is not declared yet.
     coverage = MissionCoverage(
-        spatial=None,
-        temporal=None,
+        spatial=coverage_data.KEPLER_K2_SPATIAL_MOC,
+        temporal=(config.KEPLER_TIME_COVERAGE_MJD, config.K2_TIME_COVERAGE_MJD),
         spectral=None,
         waveband=WAVEBAND_OPTICAL,
     )
