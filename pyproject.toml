@@ -22,6 +22,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest", "volightcurve[read] @ git+https://github.com/olgavoz1971/volightcurve.git"]
 tess = ["lightkurve"]
+kepler_k2 = ["lightkurve"]
 asassn = ["skypatrol @ git+https://github.com/olgavoz1971/skypatrol.git@master"]
 scripts = ["astroquery"]
 tools = ["mocpy", "tess-point"]

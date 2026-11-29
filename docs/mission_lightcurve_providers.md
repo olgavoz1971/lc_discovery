@@ -339,6 +339,7 @@ Missions with a local product cache today:
 | Mission | Local product | Purge |
 |---------|---------------|-------|
 | `tess` | MAST FITS in the Lightkurve cache | Yes |
+| `kepler_k2` | MAST FITS in the Lightkurve cache | Yes |
 | `gaia_dr3_aip` | Prefetched epoch JSON per Gaia source (all bands) | Yes; removes all bands of that source |
 
 ---
@@ -368,4 +369,5 @@ Missions with a local product cache today:
 | Where is the issued-product contract? | `docs/schema.md` and section 5 |
 | Is the TESS archive light curve included? | Yes, `providers/tess/`, id `tess` |
 | Are TESS pixel products included? | No |
+| Are Kepler and K2 archive light curves included? | Yes, `providers/kepler_k2/`, id `kepler_k2` (independent of `tess`) |
 | Where do tests go? | `tests/` |

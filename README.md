@@ -8,6 +8,8 @@ pip install -e .
 pip install -e ".[dev]"
 # TESS archive plugin (installs Lightkurve; see below)
 pip install -e ".[tess]"
+# Kepler and K2 archive plugin (installs Lightkurve)
+pip install -e ".[kepler_k2]"
 # ASAS-SN provider (installs the maintainer's fork of skypatrol, not upstream)
 pip install -e ".[asassn]"
 ```
@@ -153,7 +155,7 @@ same key downloads the product again. Returns `True` when a file was
 deleted and `False` when none was cached.
 
 Only missions with `supports_cache_purge` keep a local product cache (today
-`tess`: the MAST FITS file in the Lightkurve cache). For any other mission
+`tess` and `kepler_k2`: the MAST FITS file in the Lightkurve cache). For any other mission
 it raises `ValueError`. `fetch(lc_key, force_refresh=True)` is purge and
 download in one call.
 
@@ -377,3 +379,4 @@ sections stay empty until that provider is reviewed.
 - [UPJŠ time series](docs/providers/upjs_ts.md) (`upjs_ts`)
 - [ZTF](docs/providers/ztf.md) (`ztf_dr24`)
 - [TESS archive](docs/providers/tess.md) (`tess`)
+- [Kepler and K2 archive](docs/providers/kepler_k2.md) (`kepler_k2`)
