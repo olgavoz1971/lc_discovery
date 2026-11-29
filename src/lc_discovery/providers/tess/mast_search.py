@@ -9,6 +9,7 @@ from astropy.table import Table
 from astropy import units as u
 
 from lc_discovery.providers.tess import config
+from lc_discovery.providers.tess.mast_timeout import call_with_timeout
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ def search_by_tic(tic: int) -> Table:
     lk = _import_lightkurve()
     target = config.format_tic_name(tic)
     logger.info("%s MAST search target=%s", config.DISPLAY_NAME, target)
-    result = lk.search_lightcurve(target, mission="TESS")
+    result = call_with_timeout(lk.search_lightcurve, target, mission="TESS")
     table = result.table if result is not None else Table()
     logger.info("%s MAST returned %s product(s) for %s", config.DISPLAY_NAME, len(table), target)
     return table
@@ -73,7 +74,7 @@ def search_cone(ra_deg: float, dec_deg: float, radius_arcsec: float) -> Table:
         dec_deg,
         radius_arcsec,
     )
-    result = lk.search_lightcurve(coord, radius=radius, mission="TESS")
+    result = call_with_timeout(lk.search_lightcurve, coord, radius=radius, mission="TESS")
     table = result.table if result is not None else Table()
     logger.info("%s MAST cone returned %s product(s)", config.DISPLAY_NAME, len(table))
     return table

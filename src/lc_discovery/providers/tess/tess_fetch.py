@@ -6,6 +6,7 @@ import logging
 
 from lc_discovery.providers.tess import archive_cache, config
 from lc_discovery.providers.tess.mast_search import _import_lightkurve
+from lc_discovery.providers.tess.mast_timeout import call_with_timeout
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,8 @@ def _unique_search_result(*, tic: int, sector: int, author: str, exptime: float)
     """
     lk = _import_lightkurve()
     target = config.format_tic_name(tic)
-    result = lk.search_lightcurve(
+    result = call_with_timeout(
+        lk.search_lightcurve,
         target,
         mission="TESS",
         author=author,

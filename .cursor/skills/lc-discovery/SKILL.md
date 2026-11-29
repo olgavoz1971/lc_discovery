@@ -252,6 +252,8 @@ Cone search needs `supports_cone_search`:
 
 If the ASAS-SN provider raises "pyasassn is required", install the maintainer's fork of Sky Patrol (`pip install -e ".[asassn]"` in the package, or `pip install "skypatrol @ git+https://github.com/olgavoz1971/skypatrol.git@master"`). The upstream package is not enough. A `ConnectionError` saying the archive "reports no lightcurve servers" means the ASAS-SN archive itself is down; tell the user and try again later.
 
+If the TESS provider raises `lc_discovery.providers.tess.mast_timeout.ArchiveUnreachableError`, MAST did not answer within 300 s (astroquery sets no HTTP timeout of its own) or the connection failed. This is a network failure, not "no data". Report it to the user as an unreachable archive and retry later. Do not treat it as an empty result, and do not add a fallback.
+
 Every failure is a `ValueError` whose message names the mission and the
 cause. Show it as is; do not replace it with a guess. An empty catalogue
 is an empty `Table`, not an error. If a search kind is not supported by the

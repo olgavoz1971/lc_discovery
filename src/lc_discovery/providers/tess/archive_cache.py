@@ -13,6 +13,7 @@ import os
 from typing import Literal
 
 from lc_discovery.providers.tess import config
+from lc_discovery.providers.tess.mast_timeout import call_with_timeout
 
 logger = logging.getLogger(__name__)
 
@@ -174,6 +175,7 @@ def ensure_fits(search_result) -> str:
 
     Raises:
         ValueError: When MAST does not complete the download.
+        ArchiveUnreachableError: When MAST does not answer in time.
     """
     path = pointer_path(product_pointer(search_result))
     if os.path.isfile(path):
@@ -182,8 +184,11 @@ def ensure_fits(search_result) -> str:
     from astroquery.mast import Observations
 
     logger.info("%s cache miss; fetching from MAST path=%s", config.DISPLAY_NAME, path)
-    response = Observations.download_products(
-        search_result.table[:1], mrp_only=False, download_dir=cache_dir()
+    response = call_with_timeout(
+        Observations.download_products,
+        search_result.table[:1],
+        mrp_only=False,
+        download_dir=cache_dir(),
     )[0]
     if response["Status"] != "COMPLETE":
         raise ValueError(

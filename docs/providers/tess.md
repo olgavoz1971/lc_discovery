@@ -219,3 +219,7 @@ is still issued.
 | What did the archive deliver, and what can be labelled? | this plugin |
 | Is time present, and does it claim BTJD/TDB consistently? | this plugin (explicit error on contradiction) |
 | Is there a time column and a flux or magnitude column the application can use? Which one is the default working series? | the caller, with a clear error when the minimum is missing |
+
+## Unreachable archive
+
+Every MAST call (search and download) runs under a 300 s wall-clock limit, because astroquery sets no HTTP timeout on the portal. On the limit, a connection error or a request timeout the provider raises `ArchiveUnreachableError` (`providers/tess/mast_timeout.py`). It is a network failure and never means that the target has no data. The caller decides whether to retry.
