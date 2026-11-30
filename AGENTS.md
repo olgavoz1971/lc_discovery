@@ -14,3 +14,15 @@ Use the project skills:
 Do not implement code until the developer asks. Fail fast: no silent
 defaults, no invented filter identifiers or zero points.
 Do not commit or push unless the developer asks.
+
+## Installing
+
+Install this package alone: `pip install ".[tess]"` (swap `tess` for
+whichever extra you need) from this repository's root. `volightcurve`
+is already pinned here via a git URL and installs automatically.
+
+Do not also pass a local path to `volightcurve` in the same `pip
+install` command (e.g. `pip install ./volightcurve "./lc_discovery[tess]"`).
+That gives pip two conflicting sources for the same package — a local
+path and this package's pinned git URL — and pip will refuse to
+resolve the install (`ResolutionImpossible`).
