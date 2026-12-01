@@ -4,7 +4,7 @@ Expands [schema.md](../schema.md). Discovery and retrieval only. Enrichment is n
 
 ## 0. Dependency
 
-The provider needs the maintainer's fork of Sky Patrol, `olgavoz1971/skypatrol` (branch `master`; module `pyasassn`), not the upstream `asas-sn/skypatrol`. Install it with `pip install -e ".[asassn]"` or `pip install "skypatrol @ git+https://github.com/olgavoz1971/skypatrol.git@master"`. The fork differs from upstream in three ways the provider relies on:
+The provider needs the maintainer's fork of Sky Patrol, `olgavoz1971/skypatrol` (branch `master`; module `pyasassn`), not the upstream `asas-sn/skypatrol`. That fork is licensed under **GPL-3.0**, a separate licence from this (MIT) package; it is an optional extra, not bundled or redistributed here, and installing it is the user's own choice. Install it with `pip install -e ".[asassn]"` or `pip install "skypatrol @ git+https://github.com/olgavoz1971/skypatrol.git@master"`. The fork differs from upstream in three ways the provider relies on:
 
 - it downloads with `multiprocessing.dummy.ThreadPool`, because Celery workers are daemonic and cannot start child processes;
 - it raises `ConnectionError` ("reports no lightcurve servers") when `get_block_servers` returns an empty list, instead of `ZeroDivisionError`;

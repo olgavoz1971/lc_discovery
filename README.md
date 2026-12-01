@@ -1,5 +1,10 @@
 # lc_discovery
 
+Licence: [MIT](LICENSE). The optional `asassn` extra below installs a GPL-3.0-licensed
+dependency (the maintainer's fork of Sky Patrol) — it is not covered by this
+package's MIT licence; see the note in that extra and in
+[docs/providers/asassn.md](docs/providers/asassn.md).
+
 Catalogue search and calibrated light-curve fetch. Install from this tree:
 
 ```bash
@@ -10,7 +15,8 @@ pip install -e ".[dev]"
 pip install -e ".[tess]"
 # Kepler and K2 archive plugin (installs Lightkurve)
 pip install -e ".[kepler_k2]"
-# ASAS-SN provider (installs the maintainer's fork of skypatrol, not upstream)
+# ASAS-SN provider (installs the maintainer's fork of skypatrol, not upstream;
+# that fork is GPL-3.0-licensed, a separate licence from this MIT package)
 pip install -e ".[asassn]"
 ```
 

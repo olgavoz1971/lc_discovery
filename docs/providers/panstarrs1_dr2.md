@@ -47,7 +47,7 @@ ORDER BY d.obsTime
 
 `obsTime` is MJD. `epochMean` is the mean detection epoch in MJD. It is the coordinate epoch (`COOSYS`), not a folding epoch. There is no folding `epoch` parameter.
 
-The time scale is TAI and the reference position is topocentric. That comes from the MAST PS1 FAQ, "PS1 FAQ – Frequently asked questions", https://outerspace.stsci.edu/spaces/PANSTARRS/pages/298812205/PS1+FAQ+-+Frequently+asked+questions and from Flewelling et al., "The Pan-STARRS1 Database and Data Products", The Astrophysical Journal Supplement Series, Volume 251, Issue 1, id.7, 62 pp., bibcode 2020ApJS..251....7F.
+The time scale is TAI and the reference position is topocentric. That comes from the MAST PS1 FAQ, "PS1 FAQ – Frequently asked questions", https://outerspace.stsci.edu/spaces/PANSTARRS/pages/298812205/PS1+FAQ+-+Frequently+asked+questions and from Flewelling et al., "The Pan-STARRS1 Database and Data Products", The Astrophysical Journal Supplement Series, Volume 251, Issue 1, id.7, 62 pp., bibcode 2020ApJS..251....7F, doi:[10.3847/1538-4365/abb82d](https://doi.org/10.3847/1538-4365/abb82d).
 
 ## 3. What we change
 
