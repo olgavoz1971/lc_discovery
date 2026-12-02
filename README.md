@@ -300,7 +300,7 @@ ZTF uses `archive_id` as the object id from a previous cone row of
 ### Time window
 
 Optional MJD limits on missions with `supports_discovery_time_filter`.
-`None` on one side means that side is unbounded. Gaia AIP, Gaia ARI,
+`None` on one side means that side is unbounded. Gaia AIP, Gaia ARI, Gaia DR4,
 ASAS-SN, Pan-STARRS1, and ZTF reject a time window.
 
 ```python
@@ -379,6 +379,7 @@ sections stay empty until that provider is reviewed.
 - [Gaia DR3 AIP](docs/providers/gaia_dr3_aip.md) (`gaia_dr3_aip`)
 - [Gaia DR3 ARI](docs/providers/gaia_dr3_ari.md) (`gaia_dr3_ari`)
 - [Gaia DR3 VEB](docs/providers/gaia_dr3_veb.md) (`gaia_dr3_veb`)
+- [Gaia DR4](docs/providers/gaia_dr4.md) (`gaia_dr4`)
 - [OGLE OCVS](docs/providers/ogle_ocvs.md) (`ogle_ocvs`)
 - [Pan-STARRS1 DR2](docs/providers/panstarrs1_dr2.md) (`panstarrs1_dr2`)
 - [Personal collections](docs/providers/personal_ts.md) (`personal_ts`)
