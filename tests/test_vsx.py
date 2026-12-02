@@ -1,16 +1,8 @@
-"""Tests of scripts/vsx_resolve.py (parsing only; no network)."""
-
-import importlib.util
-import sys
-from pathlib import Path
+"""Tests of lc_discovery.vsx (parsing only; no network)."""
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "vsx_resolve.py"
-spec = importlib.util.spec_from_file_location("vsx_resolve", SCRIPT)
-vsx_resolve = importlib.util.module_from_spec(spec)
-sys.modules["vsx_resolve"] = vsx_resolve
-spec.loader.exec_module(vsx_resolve)
+from lc_discovery import vsx as vsx_resolve
 
 SAMPLE = (
     '<?xml version="1.0" encoding="UTF-8"?>\n'
