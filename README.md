@@ -380,6 +380,7 @@ sections stay empty until that provider is reviewed.
 - [Gaia DR3 ARI](docs/providers/gaia_dr3_ari.md) (`gaia_dr3_ari`)
 - [Gaia DR3 VEB](docs/providers/gaia_dr3_veb.md) (`gaia_dr3_veb`)
 - [Gaia DR4](docs/providers/gaia_dr4.md) (`gaia_dr4`)
+- [Gaia DR4, experimental](docs/providers/gaia_dr4_experimental.md) (`gaia_dr4_experimental`)
 - [OGLE OCVS](docs/providers/ogle_ocvs.md) (`ogle_ocvs`)
 - [Pan-STARRS1 DR2](docs/providers/panstarrs1_dr2.md) (`panstarrs1_dr2`)
 - [Personal collections](docs/providers/personal_ts.md) (`personal_ts`)
