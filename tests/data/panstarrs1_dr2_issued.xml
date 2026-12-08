@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Produced with astropy.io.votable version 6.1.7
+     http://www.astropy.org/ -->
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd">
+ <RESOURCE type="results">
+  <COOSYS ID="system" epoch="2012.5" system="ICRS"/>
+  <TIMESYS ID="ts" refposition="TOPOCENTER" timeorigin="2400000.5" timescale="tai"/>
+  <GROUP ID="photcal_psf_flux" name="photcal">
+   <PARAM ID="filterIdentifier" arraysize="*" datatype="char" name="filterIdentifier" ucd="meta.id;instr.filter" utype="photDM:PhotometryFilter.identifier" value="PAN-STARRS/PS1.i"/>
+   <PARAM ID="zeroPointFlux" datatype="double" name="zeroPointFlux" ucd="phot.flux;arith.zp" unit="Jy" utype="photDM:PhotCal.zeroPoint.flux.value" value="3631"/>
+   <PARAM ID="zeroPointReferenceMagnitude" datatype="double" name="zeroPointReferenceMagnitude" ucd="phot.mag;arith.zp" unit="mag" utype="photDM:PhotCal.zeroPoint.referenceMagnitude.value" value="0"/>
+   <PARAM ID="magnitudeSystem" arraysize="*" datatype="char" name="magnitudeSystem" ucd="meta.code" utype="photDM:PhotCal.magnitudeSystem.type" value="AB"/>
+   <PARAM ID="effectiveWavelength" datatype="double" name="effectiveWavelength" ucd="em.wl.effective" unit="m" utype="photDM:PhotometryFilter.spectralLocation.value" value="7.503030000000001e-07"/>
+   <FIELDref ref="psf_flux" utype="adhoc:location"/>
+   <FIELDref ref="psf_flux_error" utype="adhoc:location"/>
+  </GROUP>
+  <TABLE name="PS1 165213463504091232 i">
+   <DESCRIPTION>
+    Pan-STARRS1 DR2 PSF photometry lightcurve for PS1
+    165213463504091232 (objID 165213463504091232), filter=i.
+   </DESCRIPTION>
+   <FIELD ID="obs_time" datatype="double" name="obs_time" ref="ts" ucd="time.epoch" unit="d"/>
+   <FIELD ID="psf_flux" datatype="double" name="psf_flux" ref="photcal_psf_flux" ucd="phot.flux;em.opt" unit="Jy"/>
+   <FIELD ID="psf_flux_error" datatype="double" name="psf_flux_error" ref="photcal_psf_flux" ucd="stat.error;phot.flux" unit="Jy"/>
+   <PARAM ID="ra" datatype="double" name="ra" ucd="pos.eq.ra" value="346.3504102478283">
+    <DESCRIPTION>
+     RA of source object
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="dec" datatype="double" name="dec" ucd="pos.eq.dec" value="47.67546938418588">
+    <DESCRIPTION>
+     Dec of source object
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="bibcode" arraysize="*" datatype="char" name="bibcode" ucd="meta.bib.bibcode" utype="ssa:Curation.Reference" value="2020ApJS..251....7F">
+    <DESCRIPTION>
+     URL or bibcode of a publication describing this data.
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="facility_name" arraysize="*" datatype="char" name="facility_name" value="Haleakala">
+    <DESCRIPTION>
+     Observatory facility name
+    </DESCRIPTION>
+   </PARAM>
+   <PARAM ID="instrument_name" arraysize="*" datatype="char" name="instrument_name" value="Pan-STARRS 1.8 m telescope">
+    <DESCRIPTION>
+     Observatory instrument name
+    </DESCRIPTION>
+   </PARAM>
+   <DATA>
+    <TABLEDATA>
+     <TR>
+      <TD>55436.54974</TD>
+      <TD>0.00034899599268101156</TD>
+      <TD>3.026149897777941e-06</TD>
+     </TR>
+     <TR>
+      <TD>55436.5615075</TD>
+      <TD>0.0003665770054794848</TD>
+      <TD>3.03791989608726e-06</TD>
+     </TR>
+     <TR>
+      <TD>55466.3447809</TD>
+      <TD>0.00047952900058589876</TD>
+      <TD>3.0319299639813835e-06</TD>
+     </TR>
+     <TR>
+      <TD>55466.3579002</TD>
+      <TD>0.0004701229918282479</TD>
+      <TD>2.9725799777224893e-06</TD>
+     </TR>
+     <TR>
+      <TD>55792.5255302</TD>
+      <TD>0.00047088999417610466</TD>
+      <TD>3.3463199997640913e-06</TD>
+     </TR>
+     <TR>
+      <TD>55792.5373591</TD>
+      <TD>0.0004769139923155308</TD>
+      <TD>3.221500037398073e-06</TD>
+     </TR>
+     <TR>
+      <TD>56170.4366653</TD>
+      <TD>0.0004636310040950775</TD>
+      <TD>3.410139925108524e-06</TD>
+     </TR>
+     <TR>
+      <TD>56170.4486533</TD>
+      <TD>0.00022993200400378555</TD>
+      <TD>3.3143899145215983e-06</TD>
+     </TR>
+     <TR>
+      <TD>56556.4153644</TD>
+      <TD>0.00045968001359142363</TD>
+      <TD>3.1653698897571303e-06</TD>
+     </TR>
+     <TR>
+      <TD>56556.4282253</TD>
+      <TD>0.0004776070127263665</TD>
+      <TD>3.2772300073702354e-06</TD>
+     </TR>
+     <TR>
+      <TD>56582.3362094</TD>
+      <TD>0.00046312398626469076</TD>
+      <TD>3.396769898245111e-06</TD>
+     </TR>
+     <TR>
+      <TD>56582.3484335</TD>
+      <TD>0.0004567230062093586</TD>
+      <TD>3.3004500892275246e-06</TD>
+     </TR>
+     <TR>
+      <TD>56910.4109297</TD>
+      <TD>0.00037802199949510396</TD>
+      <TD>3.0530600270139985e-06</TD>
+     </TR>
+     <TR>
+      <TD>56910.4244785</TD>
+      <TD>0.00046009098878130317</TD>
+      <TD>3.07722007164557e-06</TD>
+     </TR>
+     <TR>
+      <TD>56910.4381166</TD>
+      <TD>0.0002243269991595298</TD>
+      <TD>3.0382300337805646e-06</TD>
+     </TR>
+     <TR>
+      <TD>56910.4516768</TD>
+      <TD>0.0004623729910235852</TD>
+      <TD>3.226369926778716e-06</TD>
+     </TR>
+     <TR>
+      <TD>57023.2421918</TD>
+      <TD>0.0004653839860111475</TD>
+      <TD>3.3648600492597325e-06</TD>
+     </TR>
+     <TR>
+      <TD>57023.255042</TD>
+      <TD>0.0004608530143741518</TD>
+      <TD>3.7641300423274515e-06</TD>
+     </TR>
+     <TR>
+      <TD>57023.2679292</TD>
+      <TD>0.0004763389879371971</TD>
+      <TD>3.7049699130875524e-06</TD>
+     </TR>
+     <TR>
+      <TD>57023.2807943</TD>
+      <TD>0.00047446199459955096</TD>
+      <TD>4.112900114705553e-06</TD>
+     </TR>
+    </TABLEDATA>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>

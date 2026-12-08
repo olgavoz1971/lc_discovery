@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<VOTABLE xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:mivot="http://www.ivoa.net/xml/mivot" version="1.5" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://vo.ari.uni-heidelberg.de/docs/schemata/VOTable.xsd">
+  <DESCRIPTION>
+Time series in this collection were derived from CCD images obtained at the Kolonica Observatory, Slovakia.
+
+The observations were carried out to monitor selected fields centred on eclipsing binary
+stars with two small telescopes.
+
+The first instrument, ZIGA (PlaneWave CDK20, Corrected Dall–Kirkham), has a 508 mm aperture
+and is equipped with a Moravian Instruments G4-16000 CCD camera with UBVRI Bessell photometric filters.
+The second instrument, Alica (Explore Scientific MN-152, Maksutov–Newton), has a 152 mm aperture and
+is equipped with a Moravian Instruments G2-8300 CCD camera with Sloan g′ r′ i′ photometric filters.
+Both telescopes are currently in operation at the observatory.
+
+The time series were produced with a custom photometric pipeline (Parimicha, Š., in preparation).
+Differential photometry is performed using comparison star magnitudes from APASS DR9.
+
+Beyond the primary target (typically an eclipsing binary), the pipeline derives calibrated magnitudes
+for all stars in the field with sufficient signal-to-noise ratio.
+This approach, we believe, may help researchers follow the behaviour of other interesting objects over time.
+
+For each photometric point, we provide the list of comparison stars used in its calculation
+(which may vary for each star and each image).
+
+The corresponding calibrated images are published separately in the upjs_img image collection.</DESCRIPTION>
+  <RESOURCE>
+    <INFO name="server_software" value="DaCHS/2.13 twistedWeb/22.1.0">Software that produced this VOTable</INFO>
+    <INFO name="server" value="https://skvo.science.upjs.sk">Base URI of the server</INFO>
+    <INFO name="publication_id" ucd="meta.bib" value="Parimucha, S., in prep.">A bibliographic source citable for (parts of) this data</INFO>
+    <INFO name="ivoid" ucd="meta.ref.ivoid" value="ivo://astro.upjs/upjs_ts/q/ssa">Originating VO resource</INFO>
+    <INFO name="publisher" value="UPJŠ DC Team">Data centre that has delivered the data</INFO>
+    <INFO name="request_date" ucd="time.creation" value="2026-10-23T11:12:30Z"/>
+    <INFO name="contact" ucd="meta.email" value="olga.vozyakova@student.upjs.sk">Contact option</INFO>
+    <INFO name="reference_url" ucd="meta.ref.url" value="https://skvo.science.upjs.sk/tableinfo/upjs_ts.lc_instance">More information on the data Source</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="UPJŠ">Name of a person or entity that produced a contributing resource</INFO>
+    <COOSYS ID="system" system="ICRS"/>
+    <TIMESYS ID="ts" refposition="BARYCENTER" timeorigin="2400000.5" timescale="TCB"/>
+    <GROUP ID="phot_def" name="photcal">
+      <PARAM arraysize="*" datatype="char" name="magnitudeSystem" ucd="meta.code" utype="photDM:PhotCal.magnitudeSystem.type" value="Vega"/>
+      <FIELDref ref="phot" utype="adhoc:location"/>
+      <PARAMref ref="fps_filter_id" utype="photDM:PhotometryFilter.identifier"/>
+      <PARAMref ref="zeropoint" utype="photDM:PhotCal.zeroPoint.flux.value"/>
+      <PARAMref ref="ssa_specmid" utype="photDM:PhotometryFilter.spectralLocation.value"/>
+    </GROUP>
+    <TABLE name="Gaia DR3 1866728237239754112">
+      <DESCRIPTION>The Parimucha, S., in prep. lightcurve for Gaia DR3
+1866728237239754112 in the V filter</DESCRIPTION>
+      <FIELD ID="obs_time" datatype="double" name="obs_time" ref="ts" ucd="time.epoch" unit="d">
+        <DESCRIPTION>Time</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="phot" datatype="double" name="phot" ref="phot_def" ucd="phot.mag;em.opt" unit="mag">
+        <DESCRIPTION>Flux</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="mag_err" datatype="double" name="mag_err" ucd="stat.error;phot.mag" unit="mag">
+        <DESCRIPTION>stellar magnitude error</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="origin_image" arraysize="*" datatype="char" name="origin_image" ucd="meta.ref.url">
+        <DESCRIPTION>Path to access fits image</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="airmass" datatype="float" name="airmass" ucd="obs.airMass">
+        <DESCRIPTION>Airmass of the target</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="comp_stars" arraysize="*" datatype="char" name="comp_stars" ucd="meta.ref.url">
+        <DESCRIPTION>Link to comparison stars for this photometry point</DESCRIPTION>
+      </FIELD>
+      <PARAM ID="ra" datatype="double" name="ra" ref="system" ucd="pos.eq.ra" unit="deg" value="314.8552999999999">
+        <DESCRIPTION>RA of source object</DESCRIPTION>
+      </PARAM>
+      <PARAM ID="dec" datatype="double" name="dec" ref="system" ucd="pos.eq.dec" unit="deg" value="35.34979999999997">
+        <DESCRIPTION>Dec of source object</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="filter" ucd="meta.id;instr.filter" value="V">
+        <DESCRIPTION>Filter used.</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="bibcode" ucd="meta.bib.bibcode" utype="ssa:Curation.Reference" value="">
+        <DESCRIPTION>URL or bibcode of a publication describing this data.</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="ssa_targclass" ucd="src.class" utype="ssa:Target.Class" value="star">
+        <DESCRIPTION>Object class (star, QSO,...; use Simbad object classification http://simbad.u-strasbg.fr/simbad/sim-display?data=otypes if at all possible)</DESCRIPTION>
+        <VALUES>
+          <OPTION name="star" value="star"/>
+        </VALUES>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="ssa_collection" utype="ssa:DataID.Collection" value="Kolonica live timeseries">
+        <DESCRIPTION>A short handle naming the collection this spectrum belongs to.</DESCRIPTION>
+        <VALUES>
+          <OPTION name="Kolonica live timeseries" value="Kolonica live timeseries"/>
+        </VALUES>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="ssa_fluxucd" ucd="meta.ucd" utype="ssa:Char.FluxAxis.Ucd" value="phot.mag;opt.v">
+        <DESCRIPTION>UCD of the flux column</DESCRIPTION>
+      </PARAM>
+      <PARAM datatype="float" name="mean_mag" ucd="phot.mag;stat.mean" unit="mag" value="13.947212">
+        <DESCRIPTION>stellar magnitude</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="ssa_bandpass" ucd="instr.bandpass" utype="ssa:DataID.Bandpass" value="V">
+        <DESCRIPTION>Bandpass (i.e., rough spectral location) of this dataset; this should be the most appropriate term from the vocabulary http://www.ivoa.net/rdf/messenger.</DESCRIPTION>
+      </PARAM>
+      <PARAM ID="ssa_specmid" datatype="float" name="ssa_specmid" ucd="em.wl.effective" unit="m" utype="ssa:Char.SpectralAxis.Coverage.Location.Value" value="5.4776973e-07">
+        <DESCRIPTION>Midpoint of region covered in this dataset</DESCRIPTION>
+      </PARAM>
+      <PARAM ID="fps_filter_id" arraysize="*" datatype="char" name="fps_filter_id" ucd="meta.ref.ivoid" utype="photdm:PhotometryFilter.identifier" value="Generic/Bessell.V">
+        <DESCRIPTION>Filter Unique identifier within SVO Filter Profiles Service</DESCRIPTION>
+      </PARAM>
+      <PARAM ID="zeropoint" datatype="double" name="zeropoint" ucd="phot.flux.density" unit="Jy" utype="photdm:PhotCal.zeroPoint.flux.value" value="3630.2172842325">
+        <DESCRIPTION>Photometric zero point in flux units.</DESCRIPTION>
+        <VALUES>
+          <MIN value="1582.537065543"/>
+          <MAX value="4023.5732569791"/>
+        </VALUES>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="dataproduct_type" ucd="meta.code.class" utype="obscore:ObsDataset.dataProductType" value="timeseries"/>
+      <PARAM arraysize="*" datatype="char" name="dataproduct_subtype" ucd="meta.code.class" utype="obscore:ObsDataset.dataProductSubtype" value="lightcurve"/>
+      <DATA>
+        <BINARY>
+          <STREAM encoding="base64">QOzWPC0jTsBALDKjBVMmGD+p9Vmz0HyFAAAAZmh0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svZ2V0cHJvZHVjdC91cGpzX2ltZy9kYXRhL1pJR0EvMjAyMC0wNy0yNy8yMDIwLTA3LTI3VDIxJTNBMDMlM0EwNV9WLmZpdC5mekLH+uEAAAA7aHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay91cGpzX3RzL3EvY29tcF9zdGFycy9xcC80NzQ4NzdA7NY8PoFFAEAsIDRtxdY5P6eNT987ZFoAAABmaHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay9nZXRwcm9kdWN0L3VwanNfaW1nL2RhdGEvWklHQS8yMDIwLTA3LTI3LzIwMjAtMDctMjdUMjElM0EwNiUzQTA4X1YuZml0LmZ6Qsf64QAAADtodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL3VwanNfdHMvcS9jb21wX3N0YXJzL3FwLzQ3NDg4MEDs1jxK9PDAQCwsPJ7sv7E/qETQE6kqMAAAAGZodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL2dldHByb2R1Y3QvdXBqc19pbWcvZGF0YS9aSUdBLzIwMjAtMDctMjcvMjAyMC0wNy0yN1QyMSUzQTA4JTNBMTlfVi5maXQuZnpCx/rhAAAAO2h0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svdXBqc190cy9xL2NvbXBfc3RhcnMvcXAvNDc0ODgzQOzWPFdonMBALAMFUyYXwj+lwo9cKPXDAAAAZmh0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svZ2V0cHJvZHVjdC91cGpzX2ltZy9kYXRhL1pJR0EvMjAyMC0wNy0yNy8yMDIwLTA3LTI3VDIxJTNBMTAlM0EzMV9WLmZpdC5mekLH+uEAAAA7aHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay91cGpzX3RzL3EvY29tcF9zdGFycy9xcC80NzQ4ODZA7NY8ZFocwEAr8uSOinHeP6VZs9B8hLYAAABmaHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay9nZXRwcm9kdWN0L3VwanNfaW1nL2RhdGEvWklHQS8yMDIwLTA3LTI3LzIwMjAtMDctMjdUMjElM0ExMiUzQTQ3X1YuZml0LmZ6Qsf64QAAADtodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL3VwanNfdHMvcS9jb21wX3N0YXJzL3FwLzQ3NDg4OUDs1jx2X9jAQCwVz6rNnoQ/pQsPJ7sv7AAAAGZodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL2dldHByb2R1Y3QvdXBqc19pbWcvZGF0YS9aSUdBLzIwMjAtMDctMjcvMjAyMC0wNy0yN1QyMSUzQTE1JTNBNTdfVi5maXQuZnpCx/rhAAAAO2h0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svdXBqc190cy9xL2NvbXBfc3RhcnMvcXAvNDc0ODkyQOzWPIMnZ0BALCD5CWu5jD+ngDRtxdY5AAAAZmh0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svZ2V0cHJvZHVjdC91cGpzX2ltZy9kYXRhL1pJR0EvMjAyMC0wNy0yNy8yMDIwLTA3LTI3VDIxJTNBMTglM0ExMl9WLmZpdC5mekLH+uEAAAA7aHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay91cGpzX3RzL3EvY29tcF9zdGFycy9xcC80NzQ4OTRA7NY8rVe8gEAr+l41P3zuP6WoWHk92X8AAABmaHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay9nZXRwcm9kdWN0L3VwanNfaW1nL2RhdGEvWklHQS8yMDIwLTA3LTI3LzIwMjAtMDctMjdUMjElM0EyNSUzQTM3X1YuZml0LmZ6Qsf64QAAADtodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL3VwanNfdHMvcS9jb21wX3N0YXJzL3FwLzQ3NDg5N0Ds1jy54GEAQCwDr7fpD/k/penhsImgJwAAAGZodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL2dldHByb2R1Y3QvdXBqc19pbWcvZGF0YS9aSUdBLzIwMjAtMDctMjcvMjAyMC0wNy0yN1QyMSUzQTI3JTNBNDlfVi5maXQuZnpCx/rhAAAAO2h0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svdXBqc190cy9xL2NvbXBfc3RhcnMvcXAvNDc0OTAwQOzWPMZ9/kBAK+inHeaa1D+lwo9cKPXDAAAAZmh0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svZ2V0cHJvZHVjdC91cGpzX2ltZy9kYXRhL1pJR0EvMjAyMC0wNy0yNy8yMDIwLTA3LTI3VDIxJTNBMzAlM0EwMl9WLmZpdC5mekLH+uEAAAA7aHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay91cGpzX3RzL3EvY29tcF9zdGFycy9xcC80NzQ5MDNA7NY80tyxQEAr8qMFUyYYP6Xp4bCJoCcAAABmaHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay9nZXRwcm9kdWN0L3VwanNfaW1nL2RhdGEvWklHQS8yMDIwLTA3LTI3LzIwMjAtMDctMjdUMjElM0EzMiUzQTEzX1YuZml0LmZ6Qsf64QAAADtodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL3VwanNfdHMvcS9jb21wX3N0YXJzL3FwLzQ3NDkwNUDs1jzlijMAQCvtXPqs2eg/pruYx+KCQQAAAGZodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL2dldHByb2R1Y3QvdXBqc19pbWcvZGF0YS9aSUdBLzIwMjAtMDctMjcvMjAyMC0wNy0yN1QyMSUzQTM1JTNBMzBfVi5maXQuZnpCx/rhAAAAO2h0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svdXBqc190cy9xL2NvbXBfc3RhcnMvcXAvNDc0OTA4QOzWPPI8yMBAK+x+KCQLeD+mu5jH4oJBAAAAZmh0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svZ2V0cHJvZHVjdC91cGpzX2ltZy9kYXRhL1pJR0EvMjAyMC0wNy0yNy8yMDIwLTA3LTI3VDIxJTNBMzclM0E0NF9WLmZpdC5mekLH+uEAAAA7aHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay91cGpzX3RzL3EvY29tcF9zdGFycy9xcC80NzQ5MTFA7NY9Ac1fgEAr7MzMzMzNP6VMmF8G9pQAAABmaHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay9nZXRwcm9kdWN0L3VwanNfaW1nL2RhdGEvWklHQS8yMDIwLTA3LTI3LzIwMjAtMDctMjdUMjElM0E0MCUzQTI4X1YuZml0LmZ6Qsf64QAAADtodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL3VwanNfdHMvcS9jb21wX3N0YXJzL3FwLzQ3NDkxNEDs1j0OQQuAQCvsPJ7sv7E/ph5Pdl/YrgAAAGZodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL2dldHByb2R1Y3QvdXBqc19pbWcvZGF0YS9aSUdBLzIwMjAtMDctMjcvMjAyMC0wNy0yN1QyMSUzQTQyJTNBMzlfVi5maXQuZnpCx/rhAAAAO2h0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svdXBqc190cy9xL2NvbXBfc3RhcnMvcXAvNDc0OTE3QOzWPRreqIBALAHX2/SH/T+lGCqZML4OAAAAZmh0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svZ2V0cHJvZHVjdC91cGpzX2ltZy9kYXRhL1pJR0EvMjAyMC0wNy0yNy8yMDIwLTA3LTI3VDIxJTNBNDQlM0E1Ml9WLmZpdC5mekLH+uEAAAA7aHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay91cGpzX3RzL3EvY29tcF9zdGFycy9xcC80NzQ5MjBA7NY9J2dNAEAr2u5jH4oJP6aufVZs9B8AAABmaHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay9nZXRwcm9kdWN0L3VwanNfaW1nL2RhdGEvWklHQS8yMDIwLTA3LTI3LzIwMjAtMDctMjdUMjElM0E0NyUzQTA0X1YuZml0LmZ6Qsf64QAAADtodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL3VwanNfdHMvcS9jb21wX3N0YXJzL3FwLzQ3NDkyM0Ds1j0zxgBAQCwCtq59Vm0/pcKPXCj1wwAAAGZodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL2dldHByb2R1Y3QvdXBqc19pbWcvZGF0YS9aSUdBLzIwMjAtMDctMjcvMjAyMC0wNy0yN1QyMSUzQTQ5JTNBMTVfVi5maXQuZnpCx/rhAAAAO2h0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svdXBqc190cy9xL2NvbXBfc3RhcnMvcXAvNDc0OTI2QOzWPUAks0BAK8CqZML4OD+mHk92X9iuAAAAZmh0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svZ2V0cHJvZHVjdC91cGpzX2ltZy9kYXRhL1pJR0EvMjAyMC0wNy0yNy8yMDIwLTA3LTI3VDIxJTNBNTElM0EyNV9WLmZpdC5mekLH+uEAAAA7aHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay91cGpzX3RzL3EvY29tcF9zdGFycy9xcC80NzQ5MjlA7NY9TMJQgEAr8jopx3mnP6WbPQfIS14AAABmaHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay9nZXRwcm9kdWN0L3VwanNfaW1nL2RhdGEvWklHQS8yMDIwLTA3LTI3LzIwMjAtMDctMjdUMjElM0E1MyUzQTM4X1YuZml0LmZ6Qsf64QAAADtodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL3VwanNfdHMvcS9jb21wX3N0YXJzL3FwLzQ3NDkzMkDs1j1ZntfAQCv3S8an754/pUyYXwb2lAAAAGZodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL2dldHByb2R1Y3QvdXBqc19pbWcvZGF0YS9aSUdBLzIwMjAtMDctMjcvMjAyMC0wNy0yN1QyMSUzQTU1JTNBNTRfVi5maXQuZnpCx/rhAAAAO2h0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svdXBqc190cy9xL2NvbXBfc3RhcnMvcXAvNDc0OTM1QOzWPWZmZoBAK/0HyEtdzD+n2/SH/LkkAAAAZmh0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svZ2V0cHJvZHVjdC91cGpzX2ltZy9kYXRhL1pJR0EvMjAyMC0wNy0yNy8yMDIwLTA3LTI3VDIxJTNBNTglM0EwOV9WLmZpdC5mekLH+uEAAAA7aHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay91cGpzX3RzL3EvY29tcF9zdGFycy9xcC80NzQ5MzhA7NY9cxj8QEAr6mTC+De1P6UYKpkwvg4AAABmaHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay9nZXRwcm9kdWN0L3VwanNfaW1nL2RhdGEvWklHQS8yMDIwLTA3LTI3LzIwMjAtMDctMjdUMjIlM0EwMCUzQTIzX1YuZml0LmZ6Qsf64QAAADtodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL3VwanNfdHMvcS9jb21wX3N0YXJzL3FwLzQ3NDk0MUDs1j1/y5JAQCvnUlRgqmU/pMmF8G9pRAAAAGZodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL2dldHByb2R1Y3QvdXBqc19pbWcvZGF0YS9aSUdBLzIwMjAtMDctMjcvMjAyMC0wNy0yN1QyMiUzQTAyJTNBMzdfVi5maXQuZnpCx/rhAAAAO2h0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svdXBqc190cy9xL2NvbXBfc3RhcnMvcXAvNDc0OTQ0QOzWPYy9EkBAK+y/sVtXPz+lgQYk3S8bAAAAZmh0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svZ2V0cHJvZHVjdC91cGpzX2ltZy9kYXRhL1pJR0EvMjAyMC0wNy0yNy8yMDIwLTA3LTI3VDIyJTNBMDQlM0E1M19WLmZpdC5mekLH+uEAAAA7aHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay91cGpzX3RzL3EvY29tcF9zdGFycy9xcC80NzQ5NDdA7NY9mVqvgEAr5++dsi0OP6UlRgqmTDAAAABmaHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay9nZXRwcm9kdWN0L3VwanNfaW1nL2RhdGEvWklHQS8yMDIwLTA3LTI3LzIwMjAtMDctMjdUMjIlM0EwNyUzQTA2X1YuZml0LmZ6Qsf64QAAADtodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL3VwanNfdHMvcS9jb21wX3N0YXJzL3FwLzQ3NDk1MEDs1j24ZuRAQCvG9pRGc4I/penhsImgJwAAAGZodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL2dldHByb2R1Y3QvdXBqc19pbWcvZGF0YS9aSUdBLzIwMjAtMDctMjcvMjAyMC0wNy0yN1QyMiUzQTEyJTNBMzRfVi5maXQuZnpCx/rhAAAAO2h0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svdXBqc190cy9xL2NvbXBfc3RhcnMvcXAvNDc0OTU1QOzWPcUEgYBAK/g3tKIznD+k8NhE0BOpAAAAZmh0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svZ2V0cHJvZHVjdC91cGpzX2ltZy9kYXRhL1pJR0EvMjAyMC0wNy0yNy8yMDIwLTA3LTI3VDIyJTNBMTQlM0E0N19WLmZpdC5mekLH+uEAAAA7aHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay91cGpzX3RzL3EvY29tcF9zdGFycy9xcC80NzQ5NThA7NY90XgtQEAr3p4bCJoCP6UyYXwb2lEAAABmaHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay9nZXRwcm9kdWN0L3VwanNfaW1nL2RhdGEvWklHQS8yMDIwLTA3LTI3LzIwMjAtMDctMjdUMjIlM0ExNiUzQTU4X1YuZml0LmZ6Qsf64QAAADtodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL3VwanNfdHMvcS9jb21wX3N0YXJzL3FwLzQ3NDk2MUDs1j3d69kAQCtFUyYXwb4/pz6rNnoPkQAAAGZodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL2dldHByb2R1Y3QvdXBqc19pbWcvZGF0YS9aSUdBLzIwMjAtMDctMjcvMjAyMC0wNy0yN1QyMiUzQTE5JTNBMDlfVi5maXQuZnpCx/rhAAAAO2h0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svdXBqc190cy9xL2NvbXBfc3RhcnMvcXAvNDc0OTY0QOzWPeo1k0BAKyYk3S8aoD+lz6rNnoPkAAAAZmh0dHBzOi8vc2t2by5zY2llbmNlLnVwanMuc2svZ2V0cHJvZHVjdC91cGpzX2ltZy9kYXRhL1pJR0EvMjAyMC0wNy0yNy8yMDIwLTA3LTI3VDIyJTNBMjElM0ExOV9WLmZpdC5mekLH+uEAAAA7aHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay91cGpzX3RzL3EvY29tcF9zdGFycy9xcC80NzQ5NjdA7NY99qk/QEArML4N7SiNP6Tw2ETQE6kAAABmaHR0cHM6Ly9za3ZvLnNjaWVuY2UudXBqcy5zay9nZXRwcm9kdWN0L3VwanNfaW1nL2RhdGEvWklHQS8yMDIwLTA3LTI3LzIwMjAtMDctMjdUMjIlM0EyMyUzQTMwX1YuZml0LmZ6Qsf64QAAADtodHRwczovL3Nrdm8uc2NpZW5jZS51cGpzLnNrL3VwanNfdHMvcS9jb21wX3N0YXJzL3FwLzQ3NDk2OQ==</STREAM>
+        </BINARY>
+      </DATA>
+    </TABLE>
+    <RESOURCE type="meta">
+      <mivot:VODML>
+        <mivot:MODEL name="votable" url="urn:dachsjunk:not-model:votable"/>
+        <mivot:MODEL name="ndcube" url="urn:dachsjunk:not-model:ndcube"/>
+        <mivot:MODEL name="phot"/>
+        <mivot:TEMPLATES>
+          <mivot:INSTANCE ID="ndalteugtnda" dmtype="votable:Coords">
+            <mivot:ATTRIBUTE dmrole="time">
+              <mivot:INSTANCE ID="ndaltepwowaa" dmtype="votable:TimeCoordinate">
+                <mivot:ATTRIBUTE dmrole="frame">
+                  <mivot:INSTANCE ID="ndaltepweoha" dmtype="votable:TimeFrame">
+                    <mivot:ATTRIBUTE dmrole="timescale" dmtype="ivoa:string" value="TCB"/>
+                    <mivot:ATTRIBUTE dmrole="refPosition" dmtype="ivoa:string" value="BARYCENTER"/>
+                    <mivot:ATTRIBUTE dmrole="time0" dmtype="ivoa:string" value="2400000.5"/>
+                  </mivot:INSTANCE>
+                </mivot:ATTRIBUTE>
+                <mivot:ATTRIBUTE dmrole="location" ref="obs_time"/>
+              </mivot:INSTANCE>
+            </mivot:ATTRIBUTE>
+            <mivot:ATTRIBUTE dmrole="space">
+              <mivot:INSTANCE ID="ndaltepwiaga" dmtype="votable:SphericalCoordinate">
+                <mivot:ATTRIBUTE dmrole="frame">
+                  <mivot:INSTANCE ID="ndaltepwiota" dmtype="votable:SpaceFrame">
+                    <mivot:ATTRIBUTE dmrole="orientation" dmtype="ivoa:string" value="ICRS"/>
+                  </mivot:INSTANCE>
+                </mivot:ATTRIBUTE>
+                <mivot:ATTRIBUTE dmrole="longitude" ref="ra"/>
+                <mivot:ATTRIBUTE dmrole="latitude" ref="dec"/>
+              </mivot:INSTANCE>
+            </mivot:ATTRIBUTE>
+          </mivot:INSTANCE>
+          <mivot:INSTANCE ID="ndalteoungsa" dmtype="ndcube:Cube">
+            <mivot:ATTRIBUTE dmrole="independent_axes">
+              <mivot:COLLECTION>
+                <mivot:ATTRIBUTE ref="obs_time"/>
+              </mivot:COLLECTION>
+            </mivot:ATTRIBUTE>
+            <mivot:ATTRIBUTE dmrole="dependent_axes">
+              <mivot:COLLECTION>
+                <mivot:ATTRIBUTE ref="phot"/>
+              </mivot:COLLECTION>
+            </mivot:ATTRIBUTE>
+          </mivot:INSTANCE>
+          <mivot:INSTANCE ID="ndalteoosbwa" dmtype="phot:PhotCal">
+            <mivot:ATTRIBUTE dmrole="filterIdentifier" ref="fps_filter_id"/>
+            <mivot:ATTRIBUTE dmrole="zeroPointFlux" ref="zeropoint"/>
+            <mivot:ATTRIBUTE dmrole="magnitudeSystem" dmtype="ivoa:string" value="Vega"/>
+            <mivot:ATTRIBUTE dmrole="effectiveWavelength" ref="ssa_specmid"/>
+            <mivot:ATTRIBUTE dmrole="value" ref="phot"/>
+          </mivot:INSTANCE>
+        </mivot:TEMPLATES>
+      </mivot:VODML>
+    </RESOURCE>
+  </RESOURCE>
+</VOTABLE>

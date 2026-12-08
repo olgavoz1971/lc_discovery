@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<VOTABLE xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.5" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://vo.ari.uni-heidelberg.de/docs/schemata/VOTable.xsd">
+  <DESCRIPTION>
+This schema contains data re-published from the official
+Gaia DR3 TAP services (e.g., ivo://uni-heidelberg.de/gaia/tap).
+It provides simplified access to data related to eclipsing binary stars,
+including epoch photometry and basic parameters from the gaiadr3.gaia_source
+and gaiadr3.vari_eclipsing_binary tables. Timeseries are available via SSAP and DataLink.</DESCRIPTION>
+  <INFO name="legal" value=" If you use public Gaia DR3 data in a paper, please take note of `ESAC's guide`_ on how to acknowledge and cite it.  .. _ESAC's guide: https://gea.esac.esa.int/archive/documentation/GDR3/Miscellaneous/sec_credit_and_citation_instructions/"/>
+  <RESOURCE>
+    <INFO name="server_software" value="DaCHS/2.13 twistedWeb/22.1.0">Software that produced this VOTable</INFO>
+    <INFO name="server" value="https://skvo.science.upjs.sk">Base URI of the server</INFO>
+    <INFO name="publication_id" ucd="meta.bib.bibcode" value="2023A&amp;A...674A...1G">A bibliographic source citable for (parts of) this data</INFO>
+    <INFO name="ivoid" ucd="meta.ref.ivoid" value="ivo://astro.upjs/gaiadr3_eb/q/ssa">Originating VO resource</INFO>
+    <INFO name="publisher" value="UPJŠ DC Team">Data centre that has delivered the data</INFO>
+    <INFO name="rights" value=" If you use public Gaia DR3 data in a paper, please take note of `ESAC's guide`_ on how to acknowledge and cite it.  .. _ESAC's guide: https://gea.esac.esa.int/archive/documentation/GDR3/Miscellaneous/sec_credit_and_citation_instructions/">Legal conditions applicable to (parts of) the data contained</INFO>
+    <INFO name="request_date" ucd="time.creation" value="2026-09-24T19:05:01Z"/>
+    <INFO name="contact" ucd="meta.email" value="olga.vozyakova@student.upjs.sk">Contact option</INFO>
+    <INFO name="reference_url" ucd="meta.ref.url" value="https://skvo.science.upjs.sk/tableinfo/gaiadr3_eb.instance_BP">More information on the data Source</INFO>
+    <INFO name="creator" ucd="meta.bib.author" value="GAIA Collaboration">Name of a person or entity that produced a contributing resource</INFO>
+    <COOSYS ID="system" epoch="2016.0" system="ICRS"/>
+    <TIMESYS ID="ts" refposition="BARYCENTER" timeorigin="2455197.5" timescale="TCB"/>
+    <GROUP ID="phot_def" name="photcal">
+      <PARAM arraysize="*" datatype="char" name="filterIdentifier" ucd="meta.id;instr.filter" utype="photDM:PhotometryFilter.identifier" value="GAIA/GAIA3.Gbp"/>
+      <PARAM datatype="double" name="zeroPointFlux" ucd="phot.mag;arith.zp" unit="Jy" utype="photDM:PhotCal.zeroPoint.flux.value" value="3552.01"/>
+      <PARAM arraysize="*" datatype="char" name="magnitudeSystem" ucd="meta.code" utype="photDM:PhotCal.magnitudeSystem.type" value="Vega"/>
+      <PARAM datatype="double" name="effectiveWavelength" ucd="em.wl.effective" unit="m" utype="photDM:PhotometryFilter.spectralLocation.value" value="5.04e-7"/>
+      <FIELDref ref="phot" utype="adhoc:location"/>
+    </GROUP>
+    <TABLE name="Gaia DR3 5932572840664689536">
+      <DESCRIPTION>Lightcurve in the GAIA/GAIA3.Gbp filter for Gaia DR3
+5932572840664689536</DESCRIPTION>
+      <FIELD ID="obs_time" datatype="double" name="obs_time" ref="ts" ucd="time.epoch" unit="d">
+        <DESCRIPTION>Time</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="phot" datatype="double" name="phot" ref="phot_def" ucd="phot.flux;em.opt.B" unit="s**-1">
+        <DESCRIPTION>Gaia DR3 magnitude in GAIA/GAIA3.Gbp</DESCRIPTION>
+      </FIELD>
+      <FIELD ID="flux_error" datatype="double" name="flux_error" ucd="stat.error;phot.flux;em.opt" unit="s**-1">
+        <DESCRIPTION>Flux error. If the flux has been rejected or is unavailable, this error will be set to null.</DESCRIPTION>
+      </FIELD>
+      <PARAM datatype="double" name="ra" ucd="pos.eq.ra" value="243.26984055290472">
+        <DESCRIPTION>RA of source object</DESCRIPTION>
+      </PARAM>
+      <PARAM datatype="double" name="dec" ucd="pos.eq.dec" value="-54.12382907141564">
+        <DESCRIPTION>Dec of source object</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="filter" ucd="meta.id;instr.filter" value="Gaia BP">
+        <DESCRIPTION>Filter used.</DESCRIPTION>
+      </PARAM>
+      <PARAM datatype="double" name="period" ucd="src.var;time.period" unit="d" value="0.35952163417927063">
+        <DESCRIPTION>Period of the variable star; 1/frequency from the vari_eclipsing_binary table</DESCRIPTION>
+      </PARAM>
+      <PARAM datatype="double" name="epoch" ucd="time.epoch" unit="d" value="2119.4227732011846">
+        <DESCRIPTION>Reference time from the vari_eclipsing_binary table; JD-2455197.5</DESCRIPTION>
+      </PARAM>
+      <PARAM datatype="double" name="zero_point_vegamag" ucd="phot.mag;arith.zp" unit="mag" value="25.3385422158">
+        <DESCRIPTION>Zero point magnitude for turning fluxes into vega magnitudes: mag = -2.5 log10(flux)+zero point</DESCRIPTION>
+      </PARAM>
+      <PARAM datatype="double" name="zero_point_err" ucd="stat.error;phot.mag;aurith.zp" unit="mag" value="0.00279017">
+        <DESCRIPTION>Zero point magnitude uncertainty</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="bibcode" ucd="meta.bib.bibcode" utype="ssa:Curation.Reference" value="2023A&amp;A...674A...1G">
+        <DESCRIPTION>URL or bibcode of a publication describing this data.</DESCRIPTION>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="ssa_targclass" ucd="src.class" utype="ssa:Target.Class" value="EB*">
+        <DESCRIPTION>Object class (star, QSO,...; use Simbad object classification http://simbad.u-strasbg.fr/simbad/sim-display?data=otypes if at all possible)</DESCRIPTION>
+        <VALUES>
+          <OPTION name="EB*" value="EB*"/>
+        </VALUES>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="ssa_collection" utype="ssa:DataID.Collection" value="Gaia DR3">
+        <DESCRIPTION>A short handle naming the collection this spectrum belongs to.</DESCRIPTION>
+        <VALUES>
+          <OPTION name="Gaia DR3" value="Gaia DR3"/>
+        </VALUES>
+      </PARAM>
+      <PARAM arraysize="*" datatype="char" name="dataproduct_type" ucd="meta.code.class" utype="obscore:ObsDataset.dataProductType" value="timeseries"/>
+      <PARAM arraysize="*" datatype="char" name="dataproduct_subtype" ucd="meta.code.class" utype="obscore:ObsDataset.dataProductSubtype" value="lightcurve"/>
+      <DATA>
+        <BINARY>
+          <STREAM encoding="base64">QJ929uLrHENAds91Fi1xlkAwoyL7RMO4QKFh+F8G9pRAbqgOwuWWqUAxk/fziPvmQKRYUBOpKjBAhXqbixJ71UA15H8Avaqq</STREAM>
+        </BINARY>
+      </DATA>
+    </TABLE>
+  </RESOURCE>
+</VOTABLE>
