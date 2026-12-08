@@ -264,6 +264,38 @@ package):
 Copy patterns from `tests/test_lc_providers_gaia_veb.py` or
 `tests/test_lc_providers_ztf.py`.
 
+### 5.1 Calibration check (MUST, while developing)
+
+Every plugin MUST check its own output with the `volightcurve` validator
+while it is being developed and debugged, and MUST keep that check as a test:
+
+- Read **every kind** of light curve the plugin issues (each sampling, each
+  band, each switch setting) with `VOLightCurve(..., strict=True)` and call
+  `calibration_problems()`. It MUST return `{}`.
+- `calibration_problems()` reports, for every column linked to a PhotCal: a
+  link to a missing column, a link to a column that is not a flux or
+  magnitude (or the error of one), a missing calibration, a missing zero
+  point, and a column unit not equivalent to the zero-point flux unit (Jy
+  against mJy passes; `'electron'.s**-1` against Jy does not). It also
+  reports links the file declares in disagreement: a column listed by two
+  PhotCal GROUPs, or listed by one GROUP while its `FIELD/@ref` names another
+  (`volightcurve` `docs/known_issues.md`, "Rules for reading PhotCal
+  GROUPs"). It changes nothing and never raises.
+- If it reports anything, fix the plugin's output. Do not change the
+  calibration values the archive declares, and do not add calibration the
+  archive does not give without the maintainers' agreement.
+- Read the files in a **separate Python process** (write the bytes to
+  `tmp_path`, read them with `subprocess`). Astropy keeps VOUnit custom units
+  in one registry per process, so what the test process parsed earlier can
+  hide or cause a failure (`volightcurve` `docs/known_issues.md`, issue 5).
+- Where the product has both flux and magnitudes, also convert one into the
+  other (`add_mag_column_from_flux`) and compare with the archive's column.
+- Do **not** call the validator in `fetch_lightcurve`: it is a development
+  check, not a runtime step.
+
+Example: `test_issued_files_have_usable_calibration_in_a_fresh_process` in
+`tests/test_lc_providers_gaia_dr4_experimental.py`.
+
 ---
 
 ## What you do **not** need to change
@@ -293,7 +325,9 @@ Discuss with maintainers before changing shared orchestration or the base provid
      series here; the caller picks a working column.
 5. Optionally implement `pick_archive_id_from_simbad`.
 6. Register in `registry.py`.
-7. Add tests; run `pytest tests/test_lc_providers_*.py` from this package.
+7. Add tests, including the calibration check of every issued kind of light
+   curve ([5.1](#51-calibration-check-must-while-developing), MUST); run
+   `pytest tests/test_lc_providers_*.py` from this package.
 
 ---
 
@@ -509,6 +543,7 @@ A caller uses these flags to choose a search kind. A mission that keeps a local 
 | Forgetting registry entry | Provider code exists but `list_missions` never reports it |
 | Leaving a removed provider in `PROVIDERS` | Delete the registry entry when retiring a mission from Discovery |
 | Skipping `validate_catalog_table` | Downstream code expects fixed column names |
+| Issuing light curves never read back with `calibration_problems()` | Test every issued kind in a fresh process ([5.1](#51-calibration-check-must-while-developing)) |
 
 ---
 

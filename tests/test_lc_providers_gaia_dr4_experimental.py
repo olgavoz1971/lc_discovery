@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import io
+import json
+import subprocess
+import sys
+import textwrap
 
 import numpy as np
 import pytest
@@ -17,6 +21,7 @@ from lc_discovery.providers.gaia_dr4_experimental import provider as provider_mo
 from lc_discovery.providers.gaia_dr4_experimental.catalog import map_source_table_to_catalog
 from lc_discovery.providers.gaia_dr4_experimental.fetch_metadata import (
     flatten_ccd_product,
+    issue_transit_band,
 )
 from lc_discovery.providers.gaia_dr4_experimental.provider import GaiaDr4ExperimentalProvider
 from lc_discovery.registry import get_provider, list_missions
@@ -95,6 +100,74 @@ def _ccd_votable(
 </VOTABLE>""".encode()
 
 
+# Archive PhotCal values of a real EPOCH_PHOTOMETRY file (AA And, Gaia DR4 1936512041221649536).
+_TRANSIT_PHOTCALS = {
+    "G": ("GAIA/GAIA4.G", "3328.164", "6395.0"),
+    "BP": ("GAIA/GAIA4.Gbp", "3663.729", "5202.0"),
+    "RP": ("GAIA/GAIA4.Grp", "2620.688", "7856.5"),
+}
+_TRANSIT_SUFFIXES = "obs_time flux flux_error flux_over_error mag".split()
+
+
+def _transit_votable(*, bands=("G", "BP", "RP"), bp_processing_zero_point=None) -> bytes:
+    """Builds a three-transit file with the layout of a real EPOCH_PHOTOMETRY file.
+
+    G has a time in every transit; BP has none in transit 22 (an empty cell, as
+    in the archive); RP has all three. Magnitudes use the processing zero points.
+    ``bands`` lists the bands that get a PhotCal GROUP.
+    """
+    zp = {code: band.processing_zero_point_mag for code, band in config.GAIA_DR4_BANDS.items()}
+    if bp_processing_zero_point is not None:
+        zp["BP"] = bp_processing_zero_point
+    fields = ['<FIELD datatype="long" name="transit_id" ucd="meta.id"><DESCRIPTION>Transit unique identifier</DESCRIPTION></FIELD>',
+              '<FIELD ID="g_n_obs" datatype="short" name="g_n_obs" ucd="meta.number"><DESCRIPTION>Number of G CCD observations</DESCRIPTION></FIELD>']
+    for prefix in ("g", "bp", "rp"):
+        fields += [
+            f'<FIELD ID="{prefix}_obs_time" datatype="double" name="{prefix}_obs_time" ref="time_frame" ucd="time.epoch" unit="d"><DESCRIPTION>{prefix} time</DESCRIPTION></FIELD>',
+            f'<FIELD ID="{prefix}_flux" datatype="float" name="{prefix}_flux" ucd="phot.flux" unit="\'electron\'.s**-1"><DESCRIPTION>{prefix} flux</DESCRIPTION></FIELD>',
+            f'<FIELD ID="{prefix}_flux_error" datatype="float" name="{prefix}_flux_error" ucd="stat.error;phot.flux" unit="\'electron\'.s**-1"><DESCRIPTION>{prefix} flux error</DESCRIPTION></FIELD>',
+            f'<FIELD ID="{prefix}_flux_over_error" datatype="float" name="{prefix}_flux_over_error" ucd="stat.snr;phot.flux"><DESCRIPTION>{prefix} snr</DESCRIPTION></FIELD>',
+            f'<FIELD ID="{prefix}_mag" datatype="float" name="{prefix}_mag" ucd="phot.mag" unit="mag"><DESCRIPTION>{prefix} mag</DESCRIPTION></FIELD>',
+        ]
+    fields += ['<FIELD datatype="short" name="transit_acq_flags" ucd="meta.code.qual"><DESCRIPTION>Acquisition flags</DESCRIPTION></FIELD>',
+               '<FIELD datatype="short" name="transit_proc_flags" ucd="meta.code.qual"><DESCRIPTION>Processing flags</DESCRIPTION></FIELD>']
+    groups = []
+    for code in bands:
+        band = config.GAIA_DR4_BANDS[code]
+        filter_id, zp_flux, wavelength = _TRANSIT_PHOTCALS[code]
+        refs = "".join(f'<FIELDref ref="{band.column_prefix}_{suffix}"/>' for suffix in _TRANSIT_SUFFIXES)
+        if code == "G":
+            refs += '<FIELDref ref="g_n_obs"/>'
+        params = (_PHOTCAL_PARAMS.replace("GAIA/GAIA4.G", filter_id)
+                  .replace(PRODUCT_ZP, zp_flux).replace("6395.0", wavelength))
+        groups.append(f'<GROUP name="PHOTCAL" ID="phot_sys-{code}" ucd="phot" utype="PhotDM:PhotCal">{refs}{params}</GROUP>')
+
+    def cells(code, time, flux):
+        if time is None:
+            return "<TD></TD>" * 5
+        mag = float(zp[code] - 2.5 * np.log10(flux))
+        return f"<TD>{time}</TD><TD>{flux}</TD><TD>{flux / 100}</TD><TD>100.0</TD><TD>{mag!r}</TD>"
+
+    rows = []
+    for tid, t in ((11, 100.0), (22, 300.0), (33, 200.0)):
+        bp_time = None if tid == 22 else t + 0.0003
+        rows.append(f"<TR><TD>{tid}</TD><TD>9</TD>{cells('G', t, 1000.0)}{cells('BP', bp_time, 400.0)}"
+                    f"{cells('RP', t + 0.0006, 700.0)}<TD>0</TD><TD>{tid}</TD></TR>")
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.4">
+<RESOURCE type="results">
+<TIMESYS ID="time_frame" refposition="BARYCENTER" timeorigin="2455197.5" timescale="TCB"/>
+<TABLE>
+<PARAM datatype="long" name="solution_id" ucd="meta.version" value="4545785689505005588"/>
+<PARAM datatype="long" name="source_id" ucd="meta.id;meta.main" value="{SOURCE_ID}"/>
+{"".join(fields)}
+{"".join(groups)}
+<DATA><TABLEDATA>{"".join(rows)}</TABLEDATA></DATA>
+</TABLE>
+</RESOURCE>
+</VOTABLE>""".encode()
+
+
 def _source_table() -> Table:
     return Table(
         {
@@ -103,6 +176,10 @@ def _source_table() -> Table:
             "dec": [0.2],
             "phot_g_mean_mag": [9.8],
             "classifier_best_class_name": ["ECL"],
+            "num_selected_gccd": [1057],
+            "num_selected_g_fov": [124],
+            "num_selected_bp": [117],
+            "num_selected_rp": [117],
         }
     )
 
@@ -129,16 +206,42 @@ def test_data_request_params_match_links_response_form():
     }
 
 
-def test_catalog_one_ccd_row_without_filter_identifier():
-    """One row per source (Sampling CCD); filter_identifier stays empty at search."""
+def test_catalog_four_rows_ccd_g_then_transit_g_bp_rp():
+    """Four rows per source: CCD G, transit G, BP, RP; bands told apart by filter_name.
+
+    filter_identifier stays empty at search; the mean G magnitude is on the G rows only.
+    """
     catalog = map_source_table_to_catalog(_source_table(), provider_id=config.PROVIDER_ID)
-    assert len(catalog) == 1
-    samplings = [decode_lc_key(key)["payload"]["sampling"] for key in catalog["lc_key"]]
-    assert samplings == [config.SAMPLING_CCD]
-    assert list(catalog[config.FIELD_SAMPLING]) == list(config.SAMPLING_LABELS.values())
+    assert len(catalog) == 4
+    payloads = [decode_lc_key(key)["payload"] for key in catalog["lc_key"]]
+    assert [p["sampling"] for p in payloads] == [config.SAMPLING_CCD] + [config.SAMPLING_TRANSIT] * 3
+    assert "band" not in payloads[0]
+    assert [p["band"] for p in payloads[1:]] == list(config.TRANSIT_BAND_CODES)
+    assert list(catalog[config.FIELD_SAMPLING]) == ["CCD", "transit", "transit", "transit"]
+    assert list(catalog["filter_name"]) == ["Gaia G", "Gaia G", "Gaia BP", "Gaia RP"]
     assert all(value in (None, "") or value is np.ma.masked for value in catalog["filter_identifier"])
-    assert list(catalog["filter_name"]) == ["Gaia G"]
-    assert float(catalog["mag"][0]) == pytest.approx(9.8)
+    assert list(catalog["n_points"]) == [1057, 124, 117, 117]
+    mags = np.ma.asarray(catalog["mag"], dtype=float)
+    assert list(np.ma.getmaskarray(mags)) == [False, False, True, True]
+    assert float(mags[0]) == pytest.approx(9.8) and float(mags[1]) == pytest.approx(9.8)
+
+
+def test_n_points_estimate_empty_without_vari_summary_row():
+    """A source missing from vari_summary (masked counts) gets no n_points; no column is added."""
+    table = _source_table()
+    for column in config.N_POINTS_ESTIMATE_COLUMNS.values():
+        table[column] = np.ma.masked_array(table[column], mask=[True])
+    catalog = map_source_table_to_catalog(table, provider_id=config.PROVIDER_ID)
+    assert len(catalog) == 4
+    assert np.all(np.ma.getmaskarray(catalog["n_points"]))
+    assert not any(column in catalog.colnames for column in config.N_POINTS_ESTIMATE_COLUMNS.values())
+
+
+def test_by_id_query_reads_vari_summary_counts():
+    adql = config.adql_gaia_source_by_id(SOURCE_ID)
+    assert "LEFT JOIN gaiadr4.vari_summary AS vs ON gs.source_id = vs.source_id" in adql
+    for column in ("num_selected_gccd", "num_selected_g_fov", "num_selected_bp", "num_selected_rp"):
+        assert f"vs.{column}" in adql
 
 
 def test_search_catalog_id_only(monkeypatch):
@@ -154,7 +257,7 @@ def test_search_catalog_id_only(monkeypatch):
     assert len(provider.search_catalog(ra_deg=1.0, dec_deg=2.0, radius_arcsec=5.0)) == 0
     assert calls == []
     catalog = provider.search_catalog(archive_id=f"Gaia DR4 {SOURCE_ID}")
-    assert len(catalog) == 1
+    assert len(catalog) == 4
     assert f"gs.source_id = {SOURCE_ID}" in calls[0]
 
 
@@ -213,7 +316,7 @@ def test_dr3_id_takes_probable_match_with_smallest_magnitude_difference(monkeypa
     calls = []
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap(neighbours, calls))
     catalog = GaiaDr4ExperimentalProvider().search_catalog(archive_id=f"Gaia DR3 {DR3_ID}")
-    assert len(catalog) == 1
+    assert len(catalog) == 4
     assert f"dr3_source_id = {DR3_ID}" in calls[0] and "probable_match = 'true'" in calls[0]
     assert "gs.source_id = 222" in calls[1]
 
@@ -239,8 +342,29 @@ def test_incomplete_photcal_is_refused_not_filled():
         flatten_ccd_product(raw, source_id=SOURCE_ID)
 
 
-def test_ccd_sampling_one_row_per_ccd_with_archive_calibration():
-    """SM + AF entries become rows; the PhotCal and TIMESYS come from the product."""
+def test_ccd_sampling_leaves_sm_out_by_default():
+    """With the hard-coded switch off (the default), only AF entries become rows."""
+    assert config.CCD_SAMPLING_INCLUDE_SM is False
+    out = flatten_ccd_product(_ccd_votable(), source_id=SOURCE_ID)
+    table = VOLightCurve(io.BytesIO(out), strict=True).table
+    # 8 AF (one AF time masked, dropped) + 9 AF
+    assert len(table) == 17
+    assert set(table["ccd_strip"]) == {"AF"}
+    assert not np.any(np.ma.getmaskarray(table["af_position"]))
+    assert "SM observations are left out" in table["ccd_strip"].description
+    assert "sm_flux" not in table["flux"].description
+    assert "empty for SM rows" not in table["af_position"].description
+
+
+def test_ccd_sampling_without_sm_does_not_need_sm_columns():
+    """SM left out: a file whose PhotCal does not cover the sm_* columns is still issued."""
+    raw = _ccd_votable().replace(b"".join(f'<FIELDref ref="{name}"/>'.encode() for name in _SM), b"")
+    assert len(VOLightCurve(io.BytesIO(flatten_ccd_product(raw, source_id=SOURCE_ID)), strict=True).table) == 17
+
+
+def test_ccd_sampling_one_row_per_ccd_with_archive_calibration(monkeypatch):
+    """SM switched on: SM + AF entries become rows; the PhotCal and TIMESYS come from the product."""
+    monkeypatch.setattr(config, "CCD_SAMPLING_INCLUDE_SM", True)
     out = flatten_ccd_product(_ccd_votable(), source_id=SOURCE_ID, ra_deg=45.1, dec_deg=0.2)
     volc = VOLightCurve(io.BytesIO(out), strict=True)
     table = volc.table
@@ -300,8 +424,9 @@ def test_ccd_sampling_explains_the_two_zero_points_in_the_file():
     assert b'name="photometric_system"' in out
 
 
-def test_ccd_sampling_describes_every_column():
+def test_ccd_sampling_describes_every_column(monkeypatch):
     """Every issued FIELD has a description; archive texts are carried, added columns say so."""
+    monkeypatch.setattr(config, "CCD_SAMPLING_INCLUDE_SM", True)
     out = flatten_ccd_product(_ccd_votable(), source_id=SOURCE_ID)
     table = VOLightCurve(io.BytesIO(out), strict=True).table
     assert all(" ".join((table[name].description or "").split()) for name in table.colnames)
@@ -324,22 +449,176 @@ def test_ccd_sampling_refuses_product_with_other_zero_point():
         flatten_ccd_product(raw, source_id=SOURCE_ID)
 
 
+def test_zero_point_check_is_optional(monkeypatch):
+    """With the temporary check switched off, the same product is issued."""
+    monkeypatch.setattr(config, "CHECK_PROCESSING_ZERO_POINT", False)
+    out = flatten_ccd_product(_ccd_votable(archive_zero_point=25.6273), source_id=SOURCE_ID)
+    assert len(VOLightCurve(io.BytesIO(out), strict=True).table) == 17
+
+
 def test_ccd_sampling_refuses_non_g_product():
     params = _PHOTCAL_PARAMS.replace("GAIA/GAIA4.G", "GAIA/GAIA4.Gbp")
     with pytest.raises(ValueError, match="GAIA/GAIA4.Gbp"):
         flatten_ccd_product(_ccd_votable(photcal_params=params), source_id=SOURCE_ID)
 
 
+def _issue(band_code, raw=None):
+    out = issue_transit_band(raw or _transit_votable(), source_id=SOURCE_ID, band_code=band_code)
+    return out, VOLightCurve(io.BytesIO(out), strict=True)
+
+
+def test_transit_sampling_one_band_one_row_per_transit_with_a_time():
+    """G and RP keep all three transits; BP drops the transit without a BP time; sorted by time."""
+    expected_columns = ["obs_time", "flux", "flux_error", "flux_over_error", "mag",
+                        "transit_id", "transit_acq_flags", "transit_proc_flags"]
+    for code, n_rows in (("G", 3), ("BP", 2), ("RP", 3)):
+        _out, volc = _issue(code)
+        table = volc.table
+        assert len(table) == n_rows
+        assert np.all(np.diff(np.asarray(table["obs_time"], dtype=float)) > 0)
+        columns = expected_columns[:5] + (["n_obs"] if code == "G" else []) + expected_columns[5:]
+        assert table.colnames == columns
+    assert list(_issue("BP")[1].table["transit_id"]) == [11, 33]
+    assert list(_issue("G")[1].table["transit_id"]) == [11, 33, 22]
+
+
+def test_transit_sampling_carries_the_band_photcal():
+    """The issued PhotCal is the band's own archive GROUP; flux uses the official zero point."""
+    for code, (filter_id, zp_flux, _wl) in _TRANSIT_PHOTCALS.items():
+        _out, volc = _issue(code)
+        mag_cal = volc.photdms["mag"].photcal
+        assert mag_cal.photometry_filter.filter_id == filter_id
+        assert mag_cal.zp_flux.value == pytest.approx(float(zp_flux))
+        flux_cal = volc.photdms["flux"].photcal
+        assert flux_cal.zp_mag.value == pytest.approx(config.GAIA_DR4_BANDS[code].zero_point_mag)
+        assert str(flux_cal.zp_flux.unit) == "electron / s"
+        assert not any(volc.conversion_problems(name) for name in ("flux", "flux_error", "mag"))
+
+
+def test_transit_sampling_flux_converts_with_official_minus_processing_offset():
+    """flux -> mag minus archive mag: G 0.0036, BP 0.0060, RP 0.0 (v3.5 - v3.4)."""
+    for code in ("G", "BP", "RP"):
+        band = config.GAIA_DR4_BANDS[code]
+        _out, volc = _issue(code)
+        converted = volc.add_mag_column_from_flux("flux")
+        diff = np.asarray(volc.table[converted], float) - np.asarray(volc.table["mag"], float)
+        offset = band.zero_point_mag - band.processing_zero_point_mag
+        assert diff == pytest.approx(np.full(diff.shape, offset), abs=1e-6)
+
+
+def test_transit_sampling_describes_every_column():
+    """Archive descriptions are carried; calibrated columns add the band's zero points."""
+    out, volc = _issue("BP")
+    table = volc.table
+    assert all(" ".join((table[name].description or "").split()) for name in table.colnames)
+    assert table["transit_id"].description == "Transit unique identifier."
+    mag_text = " ".join(table["mag"].description.split())
+    assert mag_text.startswith("bp mag.") and "25.3313" in mag_text
+    assert "25.3373" in " ".join(table["flux"].description.split())
+    assert b'name="photometric_system"' in out
+    assert "Number of G CCD observations." == _issue("G")[1].table["n_obs"].description
+
+
+def test_transit_sampling_refuses_band_without_photcal():
+    raw = _transit_votable(bands=("G", "RP"))
+    with pytest.raises(ValueError, match="0 PhotCal GROUPs for 'GAIA/GAIA4.Gbp'"):
+        issue_transit_band(raw, source_id=SOURCE_ID, band_code="BP")
+    assert len(_issue("RP", raw)[1].table) == 3
+
+
+def test_transit_sampling_zero_point_check_per_band(monkeypatch):
+    """BP magnitudes made with the official 25.3373 are refused; the check can be switched off."""
+    raw = _transit_votable(bp_processing_zero_point=25.3373)
+    with pytest.raises(ValueError, match="BP zero point of 25.3373"):
+        issue_transit_band(raw, source_id=SOURCE_ID, band_code="BP")
+    monkeypatch.setattr(config, "CHECK_PROCESSING_ZERO_POINT", False)
+    assert len(_issue("BP", raw)[1].table) == 2
+
+
+def _issued_variants(monkeypatch) -> dict[str, bytes]:
+    """Every light curve the plugin issues: CCD without and with SM, transit G, BP, RP."""
+    issued = {"ccd": flatten_ccd_product(_ccd_votable(), source_id=SOURCE_ID)}
+    monkeypatch.setattr(config, "CCD_SAMPLING_INCLUDE_SM", True)
+    issued["ccd_with_sm"] = flatten_ccd_product(_ccd_votable(), source_id=SOURCE_ID)
+    monkeypatch.setattr(config, "CCD_SAMPLING_INCLUDE_SM", False)
+    for code in ("G", "BP", "RP"):
+        issued[f"transit_{code}"] = issue_transit_band(_transit_votable(), source_id=SOURCE_ID, band_code=code)
+    return issued
+
+
+def test_zero_point_unit_is_the_flux_columns_own_text(monkeypatch):
+    """One spelling per file: the flux zero point and the flux columns carry 'electron'.s**-1."""
+    for name, out in _issued_variants(monkeypatch).items():
+        text = out.decode()
+        assert "electron / s" not in text, name
+        assert text.count('unit="&apos;electron&apos;.s**-1"') == 3, name
+
+
+# Read in a separate process: Astropy keeps VOUnit custom units in one
+# process-wide registry, so what this test process parsed before could hide
+# or cause a failure (volightcurve docs/known_issues.md, issue 5).
+_FRESH_READ = textwrap.dedent(
+    """
+    import json, sys
+    import numpy as np
+    from volightcurve import VOLightCurve
+
+    result = {}
+    for name, path in json.loads(sys.argv[1]).items():
+        volc = VOLightCurve(path, strict=True)
+        converted = volc.add_mag_column_from_flux("flux")
+        diff = np.asarray(volc.table[converted], float) - np.asarray(volc.table["mag"], float)
+        result[name] = {
+            "problems": volc.calibration_problems(),
+            "offset": [float(diff.min()), float(diff.max())],
+        }
+    print(json.dumps(result))
+    """
+)
+
+
+def test_issued_files_have_usable_calibration_in_a_fresh_process(monkeypatch, tmp_path):
+    """Debugging check: calibration_problems() finds nothing; flux converts with the band offset."""
+    paths = {}
+    for name, out in _issued_variants(monkeypatch).items():
+        paths[name] = str(tmp_path / f"{name}.vot")
+        (tmp_path / f"{name}.vot").write_bytes(out)
+    run = subprocess.run(
+        [sys.executable, "-c", _FRESH_READ, json.dumps(paths)], capture_output=True, text=True, check=False
+    )
+    assert run.returncode == 0, run.stderr
+    result = json.loads(run.stdout.strip().splitlines()[-1])
+    for name, found in result.items():
+        assert found["problems"] == {}, name
+        band = config.GAIA_DR4_BANDS[name.split("_")[1] if name.startswith("transit") else "G"]
+        offset = band.zero_point_mag - band.processing_zero_point_mag
+        assert found["offset"] == pytest.approx([offset, offset], abs=1e-6), name
+
+
 def test_fetch_lightcurve_dispatches_on_sampling(monkeypatch):
-    monkeypatch.setattr(datalink, "fetch_product_bytes", lambda source_id, retrieval_type: _ccd_votable())
+    """CCD reads EPOCH_PHOTOMETRY_CCD; transit reads EPOCH_PHOTOMETRY and issues one band."""
+    requested = []
+
+    def fake_fetch(source_id, retrieval_type):
+        requested.append(retrieval_type)
+        if retrieval_type == config.RETRIEVAL_TYPE_EPOCH_PHOTOMETRY:
+            return _transit_votable()
+        return _ccd_votable()
+
+    monkeypatch.setattr(datalink, "fetch_product_bytes", fake_fetch)
     provider = GaiaDr4ExperimentalProvider()
 
-    def key(sampling):
-        return encode_lc_key(config.PROVIDER_ID, {"source_id": str(SOURCE_ID), "sampling": sampling})
+    def key(sampling, **extra):
+        return encode_lc_key(config.PROVIDER_ID, {"source_id": str(SOURCE_ID), "sampling": sampling, **extra})
 
     assert b'name="photcal"' in provider.fetch_lightcurve(key(config.SAMPLING_CCD))
+    bp = VOLightCurve(io.BytesIO(provider.fetch_lightcurve(key(config.SAMPLING_TRANSIT, band="BP"))), strict=True)
+    assert bp.photdms["mag"].photcal.photometry_filter.filter_id == "GAIA/GAIA4.Gbp"
+    assert requested == ["EPOCH_PHOTOMETRY_CCD", "EPOCH_PHOTOMETRY"]
+    with pytest.raises(ValueError, match="unknown band"):
+        provider.fetch_lightcurve(key(config.SAMPLING_TRANSIT, band="UV"))
     with pytest.raises(ValueError, match="unknown sampling"):
-        provider.fetch_lightcurve(key("transit"))
+        provider.fetch_lightcurve(key("fov"))
 
 
 def test_server_error_is_provider_unavailable(monkeypatch):

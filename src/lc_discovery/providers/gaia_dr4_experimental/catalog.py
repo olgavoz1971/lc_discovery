@@ -33,8 +33,60 @@ def _row_value(row, column: str):
     return value
 
 
+def _catalog_rows(source_row, *, provider_id: str) -> list[dict[str, Any]]:
+    """Catalogue rows of one source: CCD (G), then transit G, BP and RP.
+
+    Args:
+        source_row: One ``gaia_source`` TAP row.
+        provider_id (str): Registry slug stored in ``lc_key``.
+
+    Returns:
+        list[dict]: Catalogue rows (empty when the row lacks id or position).
+    """
+    source_id = _row_value(source_row, "source_id")
+    ra_val = _row_value(source_row, "ra")
+    dec_val = _row_value(source_row, "dec")
+    if source_id is None or ra_val is None or dec_val is None:
+        return []
+    mean_mag = _row_value(source_row, "phot_g_mean_mag")
+    object_class = _row_value(source_row, config.CLASSIFIER_CLASS_COLUMN)
+
+    variants = [(config.SAMPLING_CCD, "G")] + [(config.SAMPLING_TRANSIT, code) for code in config.TRANSIT_BAND_CODES]
+    rows = []
+    for sampling, band_code in variants:
+        band = config.GAIA_DR4_BANDS[band_code]
+        payload = {"source_id": str(source_id), "sampling": sampling}
+        if sampling == config.SAMPLING_TRANSIT:
+            payload["band"] = band_code
+        payload.update({"ra_deg": float(ra_val), "dec_deg": float(dec_val)})
+        row: dict[str, Any] = {
+            "distance_arcsec": 0.0,
+            "ra_deg": float(ra_val),
+            "dec_deg": float(dec_val),
+            "object_name": format_gaia_source_name(source_id),
+            "filter_name": band.filter_name,
+            "lc_key": encode_lc_key(provider_id, payload),
+            "survey": config.GAIA_SURVEY,
+            "provider_note": config.PROVIDER_NOTE,
+            config.FIELD_SAMPLING: config.SAMPLING_LABELS[sampling],
+        }
+        # n_points is a rough estimate from vari_summary (see
+        # config.N_POINTS_ESTIMATE_COLUMNS): observations selected for the
+        # variability analysis, at most the rows issued. Empty without one.
+        n_points = _row_value(source_row, config.N_POINTS_ESTIMATE_COLUMNS[(sampling, band_code)])
+        if n_points is not None:
+            row["n_points"] = int(n_points)
+        # phot_g_mean_mag is a G value: on G rows only.
+        if mean_mag is not None and band_code == "G":
+            row["mag"] = float(mean_mag)
+        if object_class is not None and str(object_class).strip():
+            row["object_class"] = str(object_class).strip()
+        rows.append(row)
+    return rows
+
+
 def map_source_table_to_catalog(source_table: Table, *, provider_id: str) -> Table:
-    """Expands each ``gaia_source`` row into one catalogue row per sampling.
+    """Expands each ``gaia_source`` row into its catalogue rows (CCD G; transit G, BP, RP).
 
     Args:
         source_table (astropy.table.Table): ``gaia_source`` TAP result rows.
@@ -45,39 +97,7 @@ def map_source_table_to_catalog(source_table: Table, *, provider_id: str) -> Tab
     """
     rows: list[dict[str, Any]] = []
     for source_row in source_table:
-        source_id = _row_value(source_row, "source_id")
-        ra_val = _row_value(source_row, "ra")
-        dec_val = _row_value(source_row, "dec")
-        if source_id is None or ra_val is None or dec_val is None:
-            continue
-        mean_mag = _row_value(source_row, "phot_g_mean_mag")
-        object_class = _row_value(source_row, config.CLASSIFIER_CLASS_COLUMN)
-
-        for sampling, label in config.SAMPLING_LABELS.items():
-            row: dict[str, Any] = {
-                "distance_arcsec": 0.0,
-                "ra_deg": float(ra_val),
-                "dec_deg": float(dec_val),
-                "object_name": format_gaia_source_name(source_id),
-                "filter_name": config.FILTER_NAME,
-                "lc_key": encode_lc_key(
-                    provider_id,
-                    {
-                        "source_id": str(source_id),
-                        "sampling": sampling,
-                        "ra_deg": float(ra_val),
-                        "dec_deg": float(dec_val),
-                    },
-                ),
-                "survey": config.GAIA_SURVEY,
-                "provider_note": config.PROVIDER_NOTE,
-                config.FIELD_SAMPLING: label,
-            }
-            if mean_mag is not None:
-                row["mag"] = float(mean_mag)
-            if object_class is not None and str(object_class).strip():
-                row["object_class"] = str(object_class).strip()
-            rows.append(row)
+        rows.extend(_catalog_rows(source_row, provider_id=provider_id))
 
     if not rows:
         return empty_catalog_table(config.CATALOG_EXTRA_COLUMNS)

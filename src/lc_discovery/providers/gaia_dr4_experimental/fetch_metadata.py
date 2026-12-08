@@ -1,23 +1,31 @@
-"""Check and flatten a Gaia DR4 ``EPOCH_PHOTOMETRY_CCD`` product.
+"""Issue light curves from Gaia DR4 ``EPOCH_PHOTOMETRY_CCD`` and ``EPOCH_PHOTOMETRY`` files.
 
-Time metadata comes from the product's own TIMESYS. The CCD sampling
-issues two PhotCals (docs/providers/gaia_dr4_experimental.md, section 4):
+- CCD sampling (``flatten_ccd_product``): G only, one row per AF CCD
+  observation, and per SM observation when ``config.CCD_SAMPLING_INCLUDE_SM``
+  is True (currently False).
+- Transit sampling (``issue_transit_band``): one band (G, BP or RP) of the
+  three in the file, one row per transit with a time in that band.
 
-- ``mag``: the product's own PhotCal (filter, 3328.164 Jy, Vega,
-  wavelength), plus reference magnitude 0, the meaning of a Vega zero-point
-  flux (the flux of a magnitude-0 source); converts magnitudes to Jy. The
-  magnitudes are the archive's, on the processing zero point (v3.4).
-- ``flux``, ``flux_error`` (electron/s): the pair (1 electron/s, G0) with
-  the official DR4 G0 (v3.5), ``config.GAIA_DR4_G_ZERO_POINT_MAG``. G0 is not
-  in the product (see config.py and
+Time metadata comes from the file's own TIMESYS. Each issued light curve
+carries two PhotCals (docs/providers/gaia_dr4_experimental.md, section 4):
+
+- ``mag``: the file's own PhotCal for the band (filter, zero-point flux in
+  Jy, Vega, wavelength), plus reference magnitude 0, the meaning of a Vega
+  zero-point flux (the flux of a magnitude-0 source); converts magnitudes to
+  Jy. The magnitudes are the archive's, on the processing zero point (v3.4).
+- ``flux``, ``flux_error`` (electron/s): the pair (1 electron/s, ZP) with the
+  band's official DR4 zero point (v3.5) from ``config.GAIA_DR4_BANDS``. It is
+  not in the file (see config.py and
   docs/providers/gaia_dr4_experimental/gaia_dr4_photometric_calibration.md).
 
-The two zero points differ by 0.0036 mag, so flux -> mag with the issued
-PhotCal gives the archive ``mag`` + 0.0036. This is stated in the product:
-in each PhotCal GROUP's DESCRIPTION, in the FIELD descriptions and in an
-INFO ``photometric_system``. Every product is checked first: its own ``mag``
-and ``flux`` must give the processing G0
-(``config.GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG``) within
+The two zero points differ (G 0.0036, BP 0.0060, RP 0 mag), so flux -> mag
+with the issued PhotCal gives the archive ``mag`` + that offset. This is
+stated in the issued file: in each PhotCal GROUP's DESCRIPTION, in the FIELD
+descriptions and in an INFO ``photometric_system``.
+
+Optional, temporary check (data-sniffing experiment; switch
+``config.CHECK_PROCESSING_ZERO_POINT``): the file's own ``mag`` and ``flux``
+must give the band's processing zero point within
 ``config.ZERO_POINT_CHECK_TOLERANCE_MAG``, otherwise nothing is issued.
 """
 
@@ -55,41 +63,77 @@ _MAG_OUTPUTS = ("mag",)
 _CALIBRATED_OUTPUTS = _FLUX_OUTPUTS + _MAG_OUTPUTS
 _TRANSIT_COLUMNS = ("transit_id", "transit_acq_flags", "transit_proc_flags")
 
-_G_OFFSET_MAG = round(config.GAIA_DR4_G_ZERO_POINT_MAG - config.GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG, 4)
+_CCD_PRODUCT = config.RETRIEVAL_TYPE_EPOCH_PHOTOMETRY_CCD
+_TRANSIT_PRODUCT = config.RETRIEVAL_TYPE_EPOCH_PHOTOMETRY
+_G = config.GAIA_DR4_BANDS["G"]
+
+
+def _offset_text(band: config.GaiaBand) -> str:
+    """Official minus processing zero point of a band, as written in the texts (e.g. 0.0036)."""
+    return f"{band.zero_point_mag - band.processing_zero_point_mag:.4f}"
+
 
 # Texts written into the issued VOTable. They state values from config, so a
 # changed constant changes the text with it.
-_FLUX_PHOTCAL_DESCRIPTION = (
-    f"Gaia DR4 official G zero point (passbands v3.5): {config.GAIA_DR4_G_ZERO_POINT_MAG} mag "
-    f"for {config.GAIA_DR4_G_ZERO_POINT_FLUX:g} electron/s. Added by lc_discovery; the archive "
-    "product does not carry it. The archive mag column was computed with the processing zero "
-    f"point (passbands v3.4), {config.GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG} mag, so flux converted "
-    f"with this calibration gives mag + {_G_OFFSET_MAG} (G_v3.5 = G_archive + {_G_OFFSET_MAG}). "
-    f"Sources: {config.PHOTOMETRIC_SYSTEM_REFERENCES}."
-)
-_MAG_PHOTCAL_DESCRIPTION = (
-    "Calibration of the archive mag column, from the archive product's own PhotCal "
-    "(filter, zero-point flux, magnitude system, wavelength). Reference magnitude 0 is added "
-    "by lc_discovery: a Vega zero-point flux is the flux of a magnitude-0 source. The "
-    "magnitudes are the archive's, computed with the processing G zero point (passbands v3.4), "
-    f"{config.GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG} mag for 1 electron/s; on the official DR4 "
-    f"system (passbands v3.5, {config.GAIA_DR4_G_ZERO_POINT_MAG} mag) G = mag + {_G_OFFSET_MAG}. "
-    f"Sources: {config.PHOTOMETRIC_SYSTEM_REFERENCES}."
-)
-# FIELD descriptions. Columns taken from the archive carry the archive's own
-# DESCRIPTION (see _archive_description); the texts below are added after it.
-_CALIBRATION_NOTES = {
-    "flux": (
-        "Its PhotCal uses the official DR4 G zero point "
-        f"{config.GAIA_DR4_G_ZERO_POINT_MAG} (v3.5)."
-    ),
-    "flux_error": "Same PhotCal as flux.",
-    "mag": (
-        "Values as in the Gaia archive, computed with the processing zero point "
-        f"{config.GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG} (v3.4). Official DR4 (v3.5) G = mag + "
-        f"{_G_OFFSET_MAG}; converting flux with its PhotCal gives that value, not this one."
-    ),
-}
+def _flux_photcal_description(band: config.GaiaBand) -> str:
+    """DESCRIPTION of the electron/s PhotCal GROUP of one band."""
+    c, off = band.code, _offset_text(band)
+    return (
+        f"Gaia DR4 official {c} zero point (passbands v3.5): {band.zero_point_mag} mag "
+        f"for {config.GAIA_DR4_G_ZERO_POINT_FLUX:g} electron/s. Added by lc_discovery; the archive "
+        "product does not carry it. The archive mag column was computed with the processing zero "
+        f"point (passbands v3.4), {band.processing_zero_point_mag} mag, so flux converted "
+        f"with this calibration gives mag + {off} ({c}_v3.5 = {c}_archive + {off}). "
+        f"Sources: {config.PHOTOMETRIC_SYSTEM_REFERENCES}."
+    )
+
+
+def _mag_photcal_description(band: config.GaiaBand) -> str:
+    """DESCRIPTION of the archive (Jy) PhotCal GROUP of one band."""
+    c = band.code
+    return (
+        "Calibration of the archive mag column, from the archive product's own PhotCal "
+        "(filter, zero-point flux, magnitude system, wavelength). Reference magnitude 0 is added "
+        "by lc_discovery: a Vega zero-point flux is the flux of a magnitude-0 source. The "
+        f"magnitudes are the archive's, computed with the processing {c} zero point (passbands v3.4), "
+        f"{band.processing_zero_point_mag} mag for 1 electron/s; on the official DR4 "
+        f"system (passbands v3.5, {band.zero_point_mag} mag) {c} = mag + {_offset_text(band)}. "
+        f"Sources: {config.PHOTOMETRIC_SYSTEM_REFERENCES}."
+    )
+
+
+def _calibration_notes(band: config.GaiaBand) -> dict[str, str]:
+    """Texts added after the archive description of the calibrated columns."""
+    c = band.code
+    return {
+        "flux": f"Its PhotCal uses the official DR4 {c} zero point {band.zero_point_mag} (v3.5).",
+        "flux_error": "Same PhotCal as flux.",
+        "mag": (
+            "Values as in the Gaia archive, computed with the processing zero point "
+            f"{band.processing_zero_point_mag} (v3.4). Official DR4 (v3.5) {c} = mag + "
+            f"{_offset_text(band)}; converting flux with its PhotCal gives that value, not this one."
+        ),
+    }
+
+
+def _photometric_system_info(band: config.GaiaBand) -> dict:
+    """INFO ``photometric_system`` of one band's light curve."""
+    c, off = band.code, _offset_text(band)
+    return {
+        "name": "photometric_system",
+        "value": f"Gaia DR4 {c}: flux PhotCal v3.5 (official), mag column v3.4 (processing)",
+        "content": (
+            f"Gaia DR4 publishes two {c} zero points for fluxes in electron/s: "
+            f"{band.processing_zero_point_mag} (passbands v3.4, used to compute every "
+            f"archive magnitude) and {band.zero_point_mag} (passbands v3.5, the official "
+            "released value). The flux PhotCal here uses the official value; the mag column is the "
+            f"archive's. Hence converting flux with its PhotCal gives mag + {off}, not the "
+            f"mag column. Sources: "
+            f"{config.PHOTOMETRIC_SYSTEM_REFERENCES}."
+        ),
+    }
+
+
 _TRANSIT_NOTE = "Repeated on every row of the transit."
 
 # Columns lc_discovery adds; names, UCDs and texts agreed with the developer.
@@ -99,24 +143,26 @@ _CCD_STRIP_DESCRIPTION = (
     "The Gaia focal-plane CCD strip that took this observation: SM (sky mapper; "
     "archive sm_* columns) or AF (astrometric field; archive af_* arrays)."
 )
+_CCD_STRIP_AF_ONLY_NOTE = "This light curve holds AF observations only; SM observations are left out."
 _AF_POSITION = "af_position"
 _AF_POSITION_DESCRIPTION = (
     "Position (1-9) of this observation in its transit's archive af_* arrays; "
     "empty for SM rows. Not a confirmed AF strip number."
 )
-_PHOTOMETRIC_SYSTEM_INFO = {
-    "name": "photometric_system",
-    "value": "Gaia DR4 G: flux PhotCal v3.5 (official), mag column v3.4 (processing)",
-    "content": (
-        f"Gaia DR4 publishes two G zero points for fluxes in electron/s: "
-        f"{config.GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG} (passbands v3.4, used to compute every "
-        f"archive magnitude) and {config.GAIA_DR4_G_ZERO_POINT_MAG} (passbands v3.5, the official "
-        "released value). The flux PhotCal here uses the official value; the mag column is the "
-        f"archive's. Hence converting flux with its PhotCal gives mag + {_G_OFFSET_MAG}, not the "
-        f"mag column. Sources: "
-        f"{config.PHOTOMETRIC_SYSTEM_REFERENCES}."
-    ),
-}
+_AF_POSITION_AF_ONLY_DESCRIPTION = (
+    "Position (1-9) of this observation in its transit's archive af_* arrays. "
+    "Not a confirmed AF strip number."
+)
+# Transit light curve: (issued name, EPOCH_PHOTOMETRY column suffix after "<prefix>_").
+_TRANSIT_SERIES = (
+    ("obs_time", "obs_time"),
+    ("flux", "flux"),
+    ("flux_error", "flux_error"),
+    ("flux_over_error", "flux_over_error"),
+    ("mag", "mag"),
+)
+# G only: number of CCD observations averaged into the transit value.
+_G_N_OBS = ("n_obs", "g_n_obs")
 
 
 @dataclass(frozen=True)
@@ -145,7 +191,7 @@ class ArchivePhotCal:
             spectral_location_unit=self.effective_wavelength_unit,
         )
 
-    def mag_photdm(self) -> PhotDM:
+    def mag_photdm(self, band: config.GaiaBand) -> PhotDM:
         """PhotDM for magnitude columns: the product's Jy zero point.
 
         The product declares the zero-point flux (Jy) but not the magnitude it
@@ -153,6 +199,9 @@ class ArchivePhotCal:
         source, so the reference magnitude is 0 unless the product declares
         one. This reading is ours, not the archive's (provider note, section 4).
         The DESCRIPTION says so and names the zero point of these magnitudes.
+
+        Args:
+            band (config.GaiaBand): Band of this PhotCal, for the DESCRIPTION.
 
         Returns:
             PhotDM: Converts these magnitudes to flux density in Jy.
@@ -165,50 +214,51 @@ class ArchivePhotCal:
             zp_mag_unit=self.zp_mag_unit or "mag",
             mag_sys=self.magnitude_system,
             photometry_filter=photometry_filter,
-            description=_MAG_PHOTCAL_DESCRIPTION,
+            description=_mag_photcal_description(band),
         )
         return PhotDM(photcal=photcal, photometry_filter=photometry_filter)
 
-    def flux_photdm(self, flux_unit: str) -> PhotDM:
-        """PhotDM for electron/s flux columns: the pair (1 flux_unit, G0).
+    def flux_photdm(self, flux_unit: str, band: config.GaiaBand) -> PhotDM:
+        """PhotDM for electron/s flux columns: the pair (1 flux_unit, band zero point).
 
-        G0 is ``config.GAIA_DR4_G_ZERO_POINT_MAG``, the official DR4 value
-        (passbands v3.5), not a product value; see config.py. Filter,
-        magnitude system and wavelength are the product's. The DESCRIPTION
-        states G0, its sources, and the 0.0036 mag offset from the archive mag.
+        The zero point is the band's official DR4 value (passbands v3.5,
+        ``config.GAIA_DR4_BANDS``), not a product value; see config.py.
+        Filter, magnitude system and wavelength are the product's. The
+        DESCRIPTION states the zero point, its sources, and the offset from
+        the archive mag.
 
         Args:
-            flux_unit (str): Unit of the flux columns, as the product declares it.
+            flux_unit (str): VOUnit text of the flux columns, as the issued file carries it.
+            band (config.GaiaBand): Band of these fluxes.
 
         Returns:
-            PhotDM: Converts these fluxes to Gaia G magnitudes.
+            PhotDM: Converts these fluxes to Gaia magnitudes in the band.
         """
         photometry_filter = self.photometry_filter()
         photcal = PhotCal(
             zp_flux=config.GAIA_DR4_G_ZERO_POINT_FLUX,
             zp_flux_unit=flux_unit,
-            zp_mag=config.GAIA_DR4_G_ZERO_POINT_MAG,
+            zp_mag=band.zero_point_mag,
             zp_mag_unit="mag",
             mag_sys=self.magnitude_system,
             photometry_filter=photometry_filter,
-            description=_FLUX_PHOTCAL_DESCRIPTION,
+            description=_flux_photcal_description(band),
         )
         return PhotDM(photcal=photcal, photometry_filter=photometry_filter)
 
 
-def _fail(source_id, message: str) -> ValueError:
-    """Builds a ``ValueError`` naming the provider and source.
+def _fail(source_id, message: str, product: str = _CCD_PRODUCT) -> ValueError:
+    """Builds a ``ValueError`` naming the provider, product and source.
 
     Args:
         source_id: Gaia DR4 source identifier.
         message (str): What is wrong with the product.
+        product (str): Data-server retrieval type of the file.
 
     Returns:
         ValueError: Error to raise.
     """
-    return ValueError(
-        f"{config.DISPLAY_NAME}: EPOCH_PHOTOMETRY_CCD product for source_id {source_id} {message}"
-    )
+    return ValueError(f"{config.DISPLAY_NAME}: {product} product for source_id {source_id} {message}")
 
 
 def _text(value) -> str | None:
@@ -246,12 +296,13 @@ def _number(value) -> float | None:
     return number if np.isfinite(number) else None
 
 
-def _parse(raw_bytes: bytes, source_id):
+def _parse(raw_bytes: bytes, source_id, product: str = _CCD_PRODUCT):
     """Parses product bytes as a VOTable.
 
     Args:
         raw_bytes (bytes): Downloaded product.
         source_id: Gaia DR4 source identifier, for errors.
+        product (str): Data-server retrieval type, for errors.
 
     Returns:
         tuple: (VOTableFile, first TableElement).
@@ -264,35 +315,69 @@ def _parse(raw_bytes: bytes, source_id):
         return votable, votable.get_first_table()
     except Exception as exc:
         head = raw_bytes[:80].decode("utf-8", "replace").strip()
-        raise _fail(source_id, f"could not be parsed as a VOTable ({exc}); starts with {head!r}") from exc
+        raise _fail(source_id, f"could not be parsed as a VOTable ({exc}); starts with {head!r}", product) from exc
 
 
-def read_archive_photcal(table_element, *, source_id) -> ArchivePhotCal:
-    """Reads the single PhotCal GROUP the archive attached to the product.
+def read_archive_photcals(table_element, *, source_id, product: str = _CCD_PRODUCT) -> list[ArchivePhotCal]:
+    """Reads every PhotCal GROUP the archive attached to the product.
 
-    Matches the GROUP by ``utype`` or ``name`` containing ``photcal`` in any
+    Matches a GROUP by ``utype`` or ``name`` containing ``photcal`` in any
     case (Gaia DR4 writes ``PHOTCAL`` / ``PhotDM:PhotCal``).
 
     Args:
         table_element: Astropy VOTable ``TableElement``.
         source_id: Gaia DR4 source identifier, for errors.
+        product (str): Data-server retrieval type, for errors.
+
+    Returns:
+        list[ArchivePhotCal]: One per GROUP, in document order (possibly empty).
+
+    Raises:
+        ValueError: When a PhotCal GROUP lacks a filter identifier, a
+            zero-point flux with unit, or a magnitude system.
+    """
+    return [
+        _read_photcal_group(group, source_id=source_id, product=product)
+        for group in table_element.groups
+        if "photcal" in (group.utype or "").lower() or "photcal" in (group.name or "").lower()
+    ]
+
+
+def read_archive_photcal(table_element, *, source_id, product: str = _CCD_PRODUCT) -> ArchivePhotCal:
+    """Reads the single PhotCal GROUP of a one-band product (``EPOCH_PHOTOMETRY_CCD``).
+
+    Args:
+        table_element: Astropy VOTable ``TableElement``.
+        source_id: Gaia DR4 source identifier, for errors.
+        product (str): Data-server retrieval type, for errors.
 
     Returns:
         ArchivePhotCal: Declared calibration and the fields it references.
 
     Raises:
-        ValueError: When there is not exactly one PhotCal GROUP, or it lacks
-            a filter identifier, a zero-point flux with unit, or a magnitude system.
+        ValueError: When there is not exactly one PhotCal GROUP, or it is incomplete.
     """
-    groups = [
-        group
-        for group in table_element.groups
-        if "photcal" in (group.utype or "").lower() or "photcal" in (group.name or "").lower()
-    ]
-    if len(groups) != 1:
-        raise _fail(source_id, f"has {len(groups)} PhotCal GROUPs; this provider expects exactly one.")
-    group = groups[0]
+    photcals = read_archive_photcals(table_element, source_id=source_id, product=product)
+    if len(photcals) != 1:
+        raise _fail(source_id, f"has {len(photcals)} PhotCal GROUPs; this provider expects exactly one.", product)
+    return photcals[0]
 
+
+def _read_photcal_group(group, *, source_id, product: str) -> ArchivePhotCal:
+    """Reads one archive PhotCal GROUP.
+
+    Args:
+        group: Astropy VOTable ``Group``.
+        source_id: Gaia DR4 source identifier, for errors.
+        product (str): Data-server retrieval type, for errors.
+
+    Returns:
+        ArchivePhotCal: Declared calibration and the fields it references.
+
+    Raises:
+        ValueError: When the GROUP lacks a filter identifier, a zero-point
+            flux with unit, or a magnitude system.
+    """
     params = {}
     field_refs = []
     for entry in group.entries:
@@ -325,6 +410,7 @@ def read_archive_photcal(table_element, *, source_id) -> ArchivePhotCal:
             source_id,
             f"has a PhotCal GROUP without {', '.join(missing)}. "
             "This provider does not fill calibration in.",
+            product,
         )
 
     zp_mag_param = next((params[ut] for ut in _UT_ZP_MAG if ut in params), None)
@@ -342,12 +428,13 @@ def read_archive_photcal(table_element, *, source_id) -> ArchivePhotCal:
     )
 
 
-def _require_timesys(votable, source_id):
+def _require_timesys(votable, source_id, product: str = _CCD_PRODUCT):
     """Returns the product's single TIMESYS.
 
     Args:
         votable: Parsed VOTable file.
         source_id: Gaia DR4 source identifier, for errors.
+        product (str): Data-server retrieval type, for errors.
 
     Returns:
         TimeSys element with ``timeorigin``, ``timescale``, ``refposition``.
@@ -357,51 +444,79 @@ def _require_timesys(votable, source_id):
     """
     timesys = list(votable.iter_timesys())
     if len(timesys) != 1:
-        raise _fail(source_id, f"has {len(timesys)} TIMESYS elements; expected exactly one.")
+        raise _fail(source_id, f"has {len(timesys)} TIMESYS elements; expected exactly one.", product)
     item = timesys[0]
     if item.timeorigin is None or not item.timescale:
-        raise _fail(source_id, "has a TIMESYS without timeorigin or timescale.")
+        raise _fail(source_id, "has a TIMESYS without timeorigin or timescale.", product)
     return item
 
 
-def _check_g_zero_point(flux, mag, *, source_id) -> float:
-    """Checks that the product's own mag and flux use the processing G0.
+def _check_zero_point(flux, mag, *, band: config.GaiaBand, source_id, product: str) -> float:
+    """Optional, temporary check: the product's own mag and flux use the band's processing zero point.
+
+    Part of the data-sniffing experiment; runs only when
+    ``config.CHECK_PROCESSING_ZERO_POINT`` is true.
 
     The archive computed ``mag = ZP - 2.5 * log10(flux)``, so
     ``mag + 2.5 * log10(flux)`` gives back the zero point it used. If that
-    differs from ``config.GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG`` (v3.4) the
-    archive magnitudes were recomputed (for example on the v3.5 system), and
-    the texts this module writes about the mag column would be wrong.
+    differs from the band's processing (v3.4) zero point, the archive
+    magnitudes were recomputed (for example on the v3.5 system), and the
+    texts this module writes about the mag column would be wrong.
 
     Args:
         flux: Flux values in electron/s (masked or NaN allowed).
         mag: Magnitudes of the same observations.
+        band (config.GaiaBand): Band of these values.
         source_id: Gaia DR4 source identifier, for errors.
+        product (str): Data-server retrieval type, for errors.
 
     Returns:
         float: Median zero point implied by the product.
 
     Raises:
         ValueError: When no observation has both values, or the implied zero
-            point differs from G0 by more than the tolerance.
+            point differs from the processing value by more than the tolerance.
     """
     flux = np.ma.filled(np.ma.asarray(flux, dtype=float), np.nan)
     mag = np.ma.filled(np.ma.asarray(mag, dtype=float), np.nan)
     usable = np.isfinite(flux) & np.isfinite(mag) & (flux > 0)
     if not usable.any():
-        raise _fail(source_id, "has no observation with both flux and mag to check the G zero point.")
+        raise _fail(
+            source_id, f"has no observation with both flux and mag to check the {band.code} zero point.", product
+        )
     implied = mag[usable] + 2.5 * np.log10(flux[usable])
-    worst = float(np.max(np.abs(implied - config.GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG)))
+    worst = float(np.max(np.abs(implied - band.processing_zero_point_mag)))
     if worst > config.ZERO_POINT_CHECK_TOLERANCE_MAG:
         raise _fail(
             source_id,
-            f"has magnitudes computed with a G zero point of {float(np.median(implied)):.5f} mag "
+            f"has magnitudes computed with a {band.code} zero point of {float(np.median(implied)):.5f} mag "
             f"(mag + 2.5*log10(flux)), not the processing value "
-            f"{config.GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG}; worst difference {worst:.5f} mag. "
+            f"{band.processing_zero_point_mag}; worst difference {worst:.5f} mag. "
             "The archive magnitudes have changed: revise the zero points and texts in config.py "
             "and fetch_metadata.py.",
+            product,
         )
     return float(np.median(implied))
+
+
+def _flux_unit_text(field) -> str:
+    """Returns the VOUnit text of a flux FIELD's unit, for the zero-point PARAM.
+
+    Astropy does not keep the archive's unit text; it parses it. The issued
+    flux columns are written with ``unit.to_string("vounit")``
+    (``volightcurve`` writer), which for the archive's ``'electron'.s**-1``
+    gives ``'electron'.s**-1`` again. The zero point gets the same text, so the
+    file spells this unit one way only. Two spellings (``electron / s`` on
+    the zero point, ``'electron'.s**-1`` on the columns) made Astropy read
+    them as different units (``volightcurve`` docs/known_issues.md, issue 5).
+
+    Args:
+        field: Astropy VOTable ``Field`` of a flux column.
+
+    Returns:
+        str: Unit text, as the issued flux columns carry it.
+    """
+    return field.unit.to_string("vounit")
 
 
 def _archive_description(field) -> str:
@@ -418,21 +533,20 @@ def _archive_description(field) -> str:
 
 
 def _merged_description(out: str, sm_field, af_field) -> str:
-    """Builds the description of a column merged from an SM column and an AF array.
+    """Builds the description of a column taken from an AF array (and an SM column).
 
     Args:
         out (str): Issued column name.
-        sm_field: Archive ``sm_*`` FIELD.
+        sm_field: Archive ``sm_*`` FIELD, or ``None`` when SM is left out.
         af_field: Archive ``af_*`` FIELD.
 
     Returns:
-        str: Both archive descriptions, then any calibration note.
+        str: The archive description(s), then any calibration note.
     """
-    text = (
-        f"SM rows ({sm_field.name}): {_archive_description(sm_field)}. "
-        f"AF rows ({af_field.name}): {_archive_description(af_field)}."
-    )
-    note = _CALIBRATION_NOTES.get(out)
+    text = f"AF rows ({af_field.name}): {_archive_description(af_field)}."
+    if sm_field is not None:
+        text = f"SM rows ({sm_field.name}): {_archive_description(sm_field)}. {text}"
+    note = _calibration_notes(_G).get(out)
     return f"{text} {note}" if note else text
 
 
@@ -456,7 +570,11 @@ def flatten_ccd_product(
     ra_deg: float | None = None,
     dec_deg: float | None = None,
 ) -> bytes:
-    """CCD sampling: issues one row per CCD observation (SM and each AF entry).
+    """CCD sampling: issues one row per CCD observation (each AF entry; SM too if switched on).
+
+    ``config.CCD_SAMPLING_INCLUDE_SM`` (hard-coded, currently False) decides
+    whether the SM observation of each transit is issued as a row as well.
+    Left out, the ``sm_*`` columns are neither required nor read.
 
     Args:
         raw_bytes (bytes): Downloaded product.
@@ -483,7 +601,12 @@ def flatten_ccd_product(
     table = table_element.to_table()
     fields = {field.name: field for field in table_element.fields}
 
-    needed = [name for _out, sm, af in _FLAT_SERIES for name in (sm, af)] + list(_TRANSIT_COLUMNS)
+    include_sm = config.CCD_SAMPLING_INCLUDE_SM
+
+    def used(sm: str, af: str) -> tuple[str, ...]:
+        return (sm, af) if include_sm else (af,)
+
+    needed = [name for _out, sm, af in _FLAT_SERIES for name in used(sm, af)] + list(_TRANSIT_COLUMNS)
     absent = [name for name in needed if name not in table.colnames]
     if absent:
         raise _fail(source_id, f"lacks columns {absent}; the CCD layout has changed.")
@@ -491,7 +614,7 @@ def flatten_ccd_product(
         name
         for out, sm, af in _FLAT_SERIES
         if out in _CALIBRATED_OUTPUTS
-        for name in (sm, af)
+        for name in used(sm, af)
         if name not in archive_photcal.field_refs
     ]
     if uncalibrated:
@@ -507,16 +630,16 @@ def flatten_ccd_product(
         n_af = af_time.size
         blocks = {}
         for out, sm, af in _FLAT_SERIES:
-            sm_value = _masked_values(row[sm])
             af_values = _masked_values(row[af])
             if af_values.size != n_af:
                 raise _fail(source_id, f"has {af} of length {af_values.size}, af_obs_time {n_af}.")
-            blocks[out] = np.ma.concatenate([sm_value, af_values])
+            blocks[out] = np.ma.concatenate([_masked_values(row[sm]), af_values]) if include_sm else af_values
         keep = ~np.ma.getmaskarray(blocks["obs_time"])
         for out in series:
             series[out].append(blocks[out][keep])
-        ccd.append(np.array(["SM"] + ["AF"] * n_af, dtype=object)[keep])
-        position = np.ma.array(np.arange(n_af + 1), mask=[True] + [False] * n_af)
+        n_sm = 1 if include_sm else 0
+        ccd.append(np.array(["SM"] * n_sm + ["AF"] * n_af, dtype=object)[keep])
+        position = np.ma.array(np.arange(1 - n_sm, n_af + 1), mask=[True] * n_sm + [False] * n_af)
         af_position.append(position[keep])
         for name in _TRANSIT_COLUMNS:
             transit[name].append(np.full(int(keep.sum()), row[name]))
@@ -526,28 +649,85 @@ def flatten_ccd_product(
 
     out_table = Table()
     for out, sm, af in _FLAT_SERIES:
-        field = fields[sm]
+        # Unit and UCD from the SM column when SM is issued (as before), else from AF.
+        field = fields[sm] if include_sm else fields[af]
         out_table[out] = MaskedColumn(np.ma.concatenate(series[out]), name=out, unit=field.unit)
         out_table[out].info.meta = {"ucd": field.ucd} if field.ucd else {}
-        out_table[out].description = _merged_description(out, field, fields[af])
+        out_table[out].description = _merged_description(out, fields[sm] if include_sm else None, fields[af])
     out_table[_CCD_STRIP] = np.concatenate(ccd)
     out_table[_CCD_STRIP].info.meta = {"ucd": _CCD_STRIP_UCD}
-    out_table[_CCD_STRIP].description = _CCD_STRIP_DESCRIPTION
+    out_table[_CCD_STRIP].description = (
+        _CCD_STRIP_DESCRIPTION if include_sm else f"{_CCD_STRIP_DESCRIPTION} {_CCD_STRIP_AF_ONLY_NOTE}"
+    )
     out_table[_AF_POSITION] = MaskedColumn(np.ma.concatenate(af_position).astype(np.int16))
-    out_table[_AF_POSITION].description = _AF_POSITION_DESCRIPTION
+    out_table[_AF_POSITION].description = _AF_POSITION_DESCRIPTION if include_sm else _AF_POSITION_AF_ONLY_DESCRIPTION
     for name in _TRANSIT_COLUMNS:
         out_table[name] = np.concatenate(transit[name])
         if fields[name].ucd:
             out_table[name].info.meta = {"ucd": fields[name].ucd}
         out_table[name].description = f"{_archive_description(fields[name])}. {_TRANSIT_NOTE}"
     out_table.sort("obs_time")
-    implied_zero_point = _check_g_zero_point(out_table["flux"], out_table["mag"], source_id=source_id)
+    return _write_light_curve(
+        out_table,
+        band=_G,
+        archive_photcal=archive_photcal,
+        flux_unit=_flux_unit_text(fields["sm_flux" if include_sm else "af_flux"]),
+        timesys=timesys,
+        table_element=table_element,
+        table_name=f"Gaia DR4 {source_id} {archive_photcal.filter_id} CCD",
+        source_id=source_id,
+        product=_CCD_PRODUCT,
+        ra_deg=ra_deg,
+        dec_deg=dec_deg,
+        n_input_rows=len(table),
+    )
 
-    mag_photdm = archive_photcal.mag_photdm()
-    # Generic astropy text ("electron / s"), not VOUnit ("'electron'.s**-1"):
-    # volightcurve rejects the VOUnit form as a zero-point unit
-    # (volightcurve docs/known_issues.md, issue 4).
-    flux_photdm = archive_photcal.flux_photdm(fields["sm_flux"].unit.to_string())
+
+def _write_light_curve(
+    out_table: Table,
+    *,
+    band: config.GaiaBand,
+    archive_photcal: ArchivePhotCal,
+    flux_unit: str,
+    timesys,
+    table_element,
+    table_name: str,
+    source_id,
+    product: str,
+    ra_deg: float | None,
+    dec_deg: float | None,
+    n_input_rows: int,
+) -> bytes:
+    """Runs the optional zero-point check, attaches the two PhotCals and writes the VOTable.
+
+    Args:
+        out_table (astropy.table.Table): Issued columns with ``flux``,
+            ``flux_error`` and ``mag``, sorted by time.
+        band (config.GaiaBand): Band of the light curve.
+        archive_photcal (ArchivePhotCal): The file's PhotCal for this band.
+        flux_unit (str): VOUnit text of the flux columns (``_flux_unit_text``).
+        timesys: The file's TIMESYS.
+        table_element: Archive ``TableElement`` (for ``source_id``/``solution_id`` PARAMs).
+        table_name (str): Name of the issued TABLE.
+        source_id: Gaia DR4 source identifier.
+        product (str): Data-server retrieval type, for errors and the log.
+        ra_deg (float, optional): Source right ascension.
+        dec_deg (float, optional): Source declination.
+        n_input_rows (int): Rows in the archive table, for the log.
+
+    Returns:
+        bytes: VOTable written by ``volightcurve.write_vo_lightcurve``.
+    """
+    # Optional, temporary (data-sniffing experiment): see config.CHECK_PROCESSING_ZERO_POINT.
+    implied_zero_point = None
+    if config.CHECK_PROCESSING_ZERO_POINT:
+        implied_zero_point = _check_zero_point(
+            out_table["flux"], out_table["mag"], band=band, source_id=source_id, product=product
+        )
+
+    mag_photdm = archive_photcal.mag_photdm(band)
+    # flux_unit is the flux columns' own VOUnit text (_flux_unit_text).
+    flux_photdm = archive_photcal.flux_photdm(flux_unit, band)
     photdms = {name: flux_photdm for name in _FLUX_OUTPUTS}
     photdms.update({name: mag_photdm for name in _MAG_OUTPUTS})
     table_params = [
@@ -559,7 +739,7 @@ def flatten_ccd_product(
     write_vo_lightcurve(
         buffer,
         out_table,
-        f"Gaia DR4 {source_id} {archive_photcal.filter_id} CCD",
+        table_name,
         refposition=timesys.refposition,
         timescale=timesys.timescale,
         timeorigin=float(timesys.timeorigin),
@@ -567,18 +747,121 @@ def flatten_ccd_product(
         dec=dec_deg,
         binary=False,
         photdms=photdms,
-        infos=[_PHOTOMETRIC_SYSTEM_INFO],
+        infos=[_photometric_system_info(band)],
         table_params=table_params,
     )
     logger.info(
-        "%s flattened source_id=%s transits=%s observations=%s filter=%s "
-        "flux G0=%s (mag column implies %.5f)",
+        "%s issued %s source_id=%s band=%s input_rows=%s rows=%s filter=%s "
+        "flux zero point=%s (mag column implies %s)",
         config.DISPLAY_NAME,
+        product,
         source_id,
-        len(table),
+        band.code,
+        n_input_rows,
         len(out_table),
         archive_photcal.filter_id,
-        config.GAIA_DR4_G_ZERO_POINT_MAG,
-        implied_zero_point,
+        band.zero_point_mag,
+        "not checked" if implied_zero_point is None else f"{implied_zero_point:.5f}",
     )
     return buffer.getvalue()
+
+
+def issue_transit_band(
+    raw_bytes: bytes,
+    *,
+    source_id,
+    band_code: str,
+    ra_deg: float | None = None,
+    dec_deg: float | None = None,
+) -> bytes:
+    """Transit sampling: issues one band of an ``EPOCH_PHOTOMETRY`` file, one row per transit.
+
+    The file holds G, BP and RP side by side, one row per transit. Rows without
+    a time in the requested band are dropped. Columns: ``obs_time``, ``flux``,
+    ``flux_error``, ``flux_over_error``, ``mag`` (from ``<band>_*``), ``n_obs``
+    for G only (``g_n_obs``), and the transit columns. Each carries the
+    archive's own description; calibrated columns get a calibration note.
+    The per-CCD flag arrays are not carried (their layout is unknown).
+
+    Args:
+        raw_bytes (bytes): Downloaded ``EPOCH_PHOTOMETRY`` file.
+        source_id: Gaia DR4 source identifier.
+        band_code (str): ``G``, ``BP`` or ``RP``.
+        ra_deg (float, optional): Source right ascension for the issued VOTable.
+        dec_deg (float, optional): Source declination for the issued VOTable.
+
+    Returns:
+        bytes: Single-band VOTable written by ``volightcurve.write_vo_lightcurve``.
+
+    Raises:
+        ValueError: When the band is unknown, the file has no complete PhotCal
+            for it, lacks a column this layout needs, or has no transit with a
+            time in the band.
+    """
+    product = _TRANSIT_PRODUCT
+    if band_code not in config.GAIA_DR4_BANDS:
+        raise _fail(source_id, f"was asked for band {band_code!r}; known: {sorted(config.GAIA_DR4_BANDS)}.", product)
+    band = config.GAIA_DR4_BANDS[band_code]
+    votable, table_element = _parse(raw_bytes, source_id, product)
+    timesys = _require_timesys(votable, source_id, product)
+    photcals = [
+        photcal
+        for photcal in read_archive_photcals(table_element, source_id=source_id, product=product)
+        if photcal.filter_id == band.filter_identifier
+    ]
+    if len(photcals) != 1:
+        raise _fail(
+            source_id, f"has {len(photcals)} PhotCal GROUPs for {band.filter_identifier!r}; expected exactly one.", product
+        )
+    archive_photcal = photcals[0]
+
+    table = table_element.to_table()
+    fields = {field.name: field for field in table_element.fields}
+    series = [(out, f"{band.column_prefix}_{suffix}") for out, suffix in _TRANSIT_SERIES]
+    if band.code == "G":
+        series.append(_G_N_OBS)
+    needed = [archive for _out, archive in series] + list(_TRANSIT_COLUMNS)
+    absent = [name for name in needed if name not in table.colnames]
+    if absent:
+        raise _fail(source_id, f"lacks columns {absent}; the transit layout has changed.", product)
+    calibrated = [archive for out, archive in series if out in _CALIBRATED_OUTPUTS]
+    uncalibrated = [name for name in calibrated if name not in archive_photcal.field_refs]
+    if uncalibrated:
+        raise _fail(source_id, f"does not attach its {band.code} PhotCal to {uncalibrated}.", product)
+
+    time_column = dict(series)["obs_time"]
+    keep = ~np.ma.getmaskarray(np.ma.masked_invalid(np.ma.asarray(table[time_column], dtype=float)))
+    if not keep.any():
+        raise _fail(source_id, f"has no transit with a {band.code} time.", product)
+
+    notes = _calibration_notes(band)
+    out_table = Table()
+    for out, archive in series:
+        field = fields[archive]
+        values = np.ma.asarray(table[archive])[keep]
+        if values.dtype.kind == "f":
+            values = np.ma.masked_invalid(values.astype(float))
+        out_table[out] = MaskedColumn(values, name=out, unit=field.unit)
+        out_table[out].info.meta = {"ucd": field.ucd} if field.ucd else {}
+        text = f"{_archive_description(field)}."
+        out_table[out].description = f"{text} {notes[out]}" if out in notes else text
+    for name in _TRANSIT_COLUMNS:
+        out_table[name] = np.asarray(table[name])[keep]
+        if fields[name].ucd:
+            out_table[name].info.meta = {"ucd": fields[name].ucd}
+        out_table[name].description = f"{_archive_description(fields[name])}."
+    out_table.sort("obs_time")
+    return _write_light_curve(
+        out_table,
+        band=band,
+        archive_photcal=archive_photcal,
+        flux_unit=_flux_unit_text(fields[dict(series)["flux"]]),
+        timesys=timesys,
+        table_element=table_element,
+        table_name=f"Gaia DR4 {source_id} {archive_photcal.filter_id} transit",
+        source_id=source_id,
+        product=product,
+        ra_deg=ra_deg,
+        dec_deg=dec_deg,
+        n_input_rows=len(table),
+    )

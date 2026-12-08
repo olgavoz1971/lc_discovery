@@ -50,25 +50,65 @@ FROM gaiadr4.gaia_source AS gs
 JOIN gaiadr4.all_source_flags AS f ON gs.source_id = f.source_id
 LEFT JOIN gaiadr4.vari_classifier_result AS vcr ON gs.source_id = vcr.source_id
   AND vcr.classifier_name = 'Ovr'
+LEFT JOIN gaiadr4.vari_summary AS vs ON gs.source_id = vs.source_id
 WHERE gs.source_id = <source_id> AND f.has_epoch_photometry = 'true'
 ```
+
+(The `SELECT` list also has `vs.num_selected_gccd, vs.num_selected_g_fov,
+vs.num_selected_bp, vs.num_selected_rp`, for `n_points` below; written out in
+full in section 5, step 2. Confirmed live 2026-12-08, about 9 s.)
 
 `gaiadr4.vari_classifier_result` has one row per classifier: for
 1936512041221649536 (AA And) `classifier_name` `Ovr` and `OvrCv`, both
 `ECL`. Without the `classifier_name` condition each source gave one row per
 classifier. `Ovr` is used.
 
-Each source gives **one** catalogue row. The extra column `Sampling` (field
-`sampling`) says what one row of the issued light curve is: `CCD`, one CCD
-observation (section 4). `transit` is reserved for the archive's per-transit
-`EPOCH_PHOTOMETRY` (G, BP, RP) once the data server delivers it. The row has
-`filter_name` `Gaia G`: the CCD-level product carries G only.
+Each source gives **four** catalogue rows, in this order:
+
+| `Sampling` | `filter_name` | `mag` | Archive file | `lc_key` payload |
+|---|---|---|---|---|
+| `CCD` | `Gaia G` | `phot_g_mean_mag` | `EPOCH_PHOTOMETRY_CCD` | `sampling` `ccd` |
+| `transit` | `Gaia G` | `phot_g_mean_mag` | `EPOCH_PHOTOMETRY` | `sampling` `transit`, `band` `G` |
+| `transit` | `Gaia BP` | empty | `EPOCH_PHOTOMETRY` | `sampling` `transit`, `band` `BP` |
+| `transit` | `Gaia RP` | empty | `EPOCH_PHOTOMETRY` | `sampling` `transit`, `band` `RP` |
+
+The extra column `Sampling` (field `sampling`) says what one row of the
+issued light curve is: `CCD`, one CCD observation; `transit`, one transit
+(one field-of-view crossing) in one band (section 4). Bands are told apart
+by `filter_name`, as in the other Gaia plugins. `mag` is the mean G
+magnitude from `gaia_source`, so it is given on the G rows only.
+
+**`n_points` is a rough estimate, not the row count.** The exact number of
+rows is known only after download; the archive has no exact count before it
+(checked 2026-12-08). A rough estimate is better than none, so `n_points`
+takes the `gaiadr4.vari_summary` count of observations **selected for the
+variability analysis**:
+
+| Catalogue row | `n_points` from | AA And: estimate / issued rows | 30343944744320: estimate / file |
+|---|---|---|---|
+| `CCD`, Gaia G | `num_selected_gccd` | 1057 / 1197 AF (1334 with SM) | 998 / 1030 AF (1148 with SM) |
+| `transit`, Gaia G | `num_selected_g_fov` | 124 / 137 | 116 / 118 |
+| `transit`, Gaia BP | `num_selected_bp` | 117 / 122 | 77 / 77 |
+| `transit`, Gaia RP | `num_selected_rp` | 117 / 122 | 72 / 72 |
+
+The estimate is at most the number issued, sometimes equal. For the `CCD`
+sampling it is furthest off (AA And: 1057 against 1197 AF rows), and more
+so if SM is switched on (section 4), since the light curve then also has
+one SM row per transit. A source with epoch photometry but no `vari_summary` row gets an
+empty `n_points` (e.g. `source_id` 4295806720, checked 2026-12-08). No
+other column is added to the catalogue for this. The mapping is
+`N_POINTS_ESTIMATE_COLUMNS` in `config.py`, explained there.
+
+Not used: `gaia_source.phot_g_n_obs`/`phot_bp_n_obs`/`phot_rp_n_obs` count
+the observations used for the mean photometry, unrelated to the file (AA
+And: 731/105/101, while the files hold 1197 AF, 122 BP and 122 RP values).
 
 An earlier `transit` sampling issued the `EPOCH_PHOTOMETRY_CCD` file
 unchanged. It was dropped on 2026-12-07: its rows hold `af_*` arrays, so it is
 not a plottable light curve (`volightcurve` fails on its array `meta.code`
 columns, and the host on its array photometry), and every value it could plot
-is in the `CCD` sampling.
+is in the `CCD` sampling. The present `transit` sampling reads the
+archive's own per-transit file instead.
 
 `filter_identifier` is **left empty** in search rows. The calibration is
 known only once the archive product is downloaded; the search does not
@@ -84,22 +124,35 @@ https://gea.esac.esa.int/data-server/data?ID=Gaia+DR4+<source_id>&RETRIEVAL_TYPE
 ```
 
 with, among others, `RETRIEVAL_TYPE` values `EPOCH_PHOTOMETRY` and
-`EPOCH_PHOTOMETRY_CCD`. This provider builds that URL directly for
-`EPOCH_PHOTOMETRY_CCD` and does not call `links` (which is slow).
+`EPOCH_PHOTOMETRY_CCD`. This plugin builds that URL directly for both
+(`CCD` sampling: `EPOCH_PHOTOMETRY_CCD`; `transit`: `EPOCH_PHOTOMETRY`) and
+does not call `links`.
+
+`links` is the proper route but slow. On 2026-12-08, for AA And,
+`https://gea.esac.esa.int/data-server/datalink/links?ID=Gaia+DR4+1936512041221649536&RELEASE=Gaia+DR4`
+took 328 s (456 s without `RELEASE`) and returned 9 products (7455 bytes).
+Its `access_url` for `EPOCH_PHOTOMETRY` and `EPOCH_PHOTOMETRY_CCD` equals
+the URL this plugin builds (spike `spikes/check_datalink_urls.py`, outside
+the package; exit code 0 = match).
+
+`EPOCH_PHOTOMETRY` answered HTTP 500 on 2026-12-07 (a server-side fault:
+`DataRetrievalController.dumpException`, `getOutputStream() has already been
+called`) and works since 2026-12-08.
+
+Each transit row downloads the whole `EPOCH_PHOTOMETRY` file (G, BP and RP
+together) and issues one band; there is no cache, so fetching G, BP and RP
+downloads it three times. This is how the Gaia DR3 ARI plugin works too
+(`gaia_dr3_ari`: one file per source, one band table kept, no cache).
 
 Not used, and why:
 
-- `EPOCH_PHOTOMETRY` (FoV-level, G/BP/RP): on 2026-12-07 the data server
-  answers HTTP 500 for both GET and POST (astroquery) requests, for two
-  different sources. The error page shows the server's own error handler
-  failing (`DataRetrievalController.dumpException`:
-  `getOutputStream() has already been called`). A server-side fault; retry
-  later.
 - `links` matching by text: the `links` response labels the products
   `Epoch photometry, ...` and `Epoch photometry CCDs, ...` in `description`
   (with a space), and `semantics` is `#this` for all of them.
 
-## 3. The archive product (`EPOCH_PHOTOMETRY_CCD`)
+## 3. The archive files
+
+### `EPOCH_PHOTOMETRY_CCD` (CCD sampling)
 
 Inspected 2026-12-07 (`source_id` 30343944744320, 118 transits):
 
@@ -124,7 +177,38 @@ Inspected 2026-12-07 (`source_id` 30343944744320, 118 transits):
   `transit_acq_flags` but identical SM time and flux (seen once in the 118).
   Both are issued as delivered; their meaning is `TO CONFIRM`.
 
-`volightcurve` (the reader hosts use) does not see this PhotCal: it matches a
+### `EPOCH_PHOTOMETRY` (transit sampling)
+
+Inspected 2026-12-08 (AA And, Gaia DR4 1936512041221649536; file 32544
+bytes, `BINARY2`, 137 rows; also `source_id` 30343944744320, 118 rows):
+
+- One row per transit, the same `transit_id`s as `EPOCH_PHOTOMETRY_CCD`.
+- Per band, one value per transit: `g_obs_time`, `g_flux`, `g_flux_error`,
+  `g_flux_over_error`, `g_mag`, `g_n_obs`; `bp_*` and `rp_*` the same
+  without `n_obs`. A band without a measurement in a transit has an empty
+  time (AA And: G 137, BP 122, RP 122 transits with a time).
+- `transit_acq_flags`, `transit_proc_flags` per row; arrays
+  `phot_ccd_proc_flags` (12) and `xp_ccd_info_flags` (2).
+- Same `TIMESYS` and flux unit as the CCD file.
+- Three `GROUP name="PHOTCAL"`, one per band, each with `FIELDref`s to its
+  band's columns (G also to `g_n_obs`), `magnitudeSystem` `Vega`, no
+  reference magnitude:
+
+  | `filterIdentifier` | `zeroPointFlux` | `effectiveWavelength` |
+  |---|---|---|
+  | `GAIA/GAIA4.G` | 3328.164 Jy | 6395.0 Angstrom |
+  | `GAIA/GAIA4.Gbp` | 3663.729 Jy | 5202.0 Angstrom |
+  | `GAIA/GAIA4.Grp` | 2620.688 Jy | 7856.5 Angstrom |
+
+- `<band>_mag + 2.5·log10(<band>_flux)` is the processing zero point:
+  G 25.62371–25.62372, BP 25.33134, RP 24.77466.
+- On AA And, `g_n_obs` equals the number of AF entries with a time in the
+  CCD file for every transit, and `g_obs_time` their mean time.
+  `g_flux` / mean AF flux: median 0.99999 (0.9948 to 1.0011); `g_flux` /
+  `sm_flux`: median 0.991 (0.746 to 1.053). So the transit G flux is built
+  from AF only. Part of the deferred SM-versus-AF question (`TO RESEARCH`).
+
+`volightcurve` (the reader hosts use) does not see these PhotCals: it matches a
 GROUP named exactly `photcal` (lower case) and links only the last `FIELDref`
 of a GROUP. These are open `volightcurve` issues, described with the other
 findings in [gaia_dr4_experimental/findings.md](gaia_dr4_experimental/findings.md).
@@ -136,13 +220,25 @@ effective wavelength come **only** from the downloaded product's PhotCal
 GROUP. A product without that GROUP, or with an incomplete one (no filter
 identifier, no zero-point flux with unit, no magnitude system), is refused
 with `ValueError`. Two values the product does not carry are added in
-the `CCD` sampling, each explained below: a reference magnitude of 0 for the Jy zero
-point, and the G zero point G0 for fluxes in electron/s.
+both samplings, each explained below: a reference magnitude of 0 for the Jy zero
+point, and the band's zero point (G0, BP0, RP0) for fluxes in electron/s.
 
-One sampling (`Sampling`; `sampling` in the `lc_key` payload):
+Two samplings (`Sampling`; `sampling` in the `lc_key` payload):
 
-**`CCD`** (`ccd` in `lc_key`) - one row per CCD observation (SM or AF),
-sorted by time:
+**`CCD`** (`ccd` in `lc_key`) - one row per CCD observation, sorted by
+time. **SM is left out by default:** each AF entry is a row; the SM
+observation of each transit is a row only when the hard-coded switch
+`CCD_SAMPLING_INCLUDE_SM` in `config.py` is True (currently **False**, set
+2026-12-08). Reason: the SM flux of a transit differs from its AF fluxes
+more than the AF fluxes differ among themselves. On AA And the archive's
+transit `g_flux` / `sm_flux` has median 0.991 (0.746 to 1.053), while
+`g_flux` / mean AF flux has median 0.99999 (0.9948 to 1.0011): the archive
+builds the transit G flux from AF only (section 3). Whether SM may be mixed
+with AF is `TO RESEARCH` (deferred). With SM left out the `sm_*` columns are
+neither required nor read.
+
+The columns are the same either way (the `sm_*` sources apply only with SM
+switched on):
 
 | Column | From | Unit, UCD |
 |---|---|---|
@@ -151,14 +247,17 @@ sorted by time:
 | `flux_error` | `sm_flux_error` / `af_flux_error[i]` | archive unit, archive UCD |
 | `flux_over_error` | `sm_flux_over_error` / `af_flux_over_error[i]` | archive UCD |
 | `mag` | `sm_mag` / `af_mag[i]` | `mag`, archive UCD |
-| `ccd_strip` | added: `SM` or `AF`, the focal-plane strip that took the observation | `meta.id` |
+| `ccd_strip` | added: `SM` or `AF`, the focal-plane strip that took the observation (`AF` on every row with SM left out) | `meta.id` |
 | `af_position` | added: `i + 1` for AF, masked for SM (array position, not a strip number) | - |
 | `transit_id`, `transit_acq_flags`, `transit_proc_flags` | the transit row, repeated on each of its rows | archive UCD |
 
 **Every issued column has a DESCRIPTION.** A column taken from the archive
-carries the archive's own FIELD description; a merged column carries both,
-e.g. `flux`: "SM rows (sm_flux): SM flux. AF rows (af_flux): CCD-level G
-band fluxes for AF." Explanations follow the archive text without a prefix
+carries the archive's own FIELD description, e.g. `flux`: "AF rows
+(af_flux): CCD-level G band fluxes for AF."; with SM switched on, both:
+"SM rows (sm_flux): SM flux. AF rows (af_flux): ...". With SM left out,
+`ccd_strip` adds "This light curve holds AF observations only; SM
+observations are left out." and `af_position` drops "empty for SM rows".
+Explanations follow the archive text without a prefix
 (calibration notes on `flux`, `flux_error`, `mag`; "Repeated on every row of
 the transit." on the transit columns). Where the archive has no description
 the text says `(none in the archive)`. The two added columns, `ccd_strip` and
@@ -167,8 +266,34 @@ that are not taken from the archive are agreed with the developer before
 they are issued.
 
 `ccd_strip` has UCD `meta.id`, so `volightcurve` uses it as the per-epoch
-label and a host can tell SM from AF points. Whether SM and AF fluxes agree
+label (also when every row is `AF`) and, with SM switched on, a host can
+tell SM from AF points. Whether SM and AF fluxes agree
 is `TO RESEARCH` (deferred).
+
+**`transit`** (`transit` in `lc_key`, with `band` `G`, `BP` or `RP`) - one
+band of `EPOCH_PHOTOMETRY`, one row per transit that has a time in that
+band, sorted by time:
+
+| Column | From | Unit, UCD |
+|---|---|---|
+| `obs_time` | `<band>_obs_time` | `d`, archive UCD |
+| `flux` | `<band>_flux` | archive unit, archive UCD |
+| `flux_error` | `<band>_flux_error` | archive unit, archive UCD |
+| `flux_over_error` | `<band>_flux_over_error` | archive UCD |
+| `mag` | `<band>_mag` | `mag`, archive UCD |
+| `n_obs` | `g_n_obs` (G only) | archive UCD |
+| `transit_id`, `transit_acq_flags`, `transit_proc_flags` | the transit row | archive UCD |
+
+`<band>` is `g`, `bp` or `rp`. Every column carries the archive's own
+description; `flux`, `flux_error` and `mag` add the calibration note of
+their band. No column is added. The flag arrays `phot_ccd_proc_flags` and
+`xp_ccd_info_flags` are not carried (layout unknown). The PhotCal used is
+the file's GROUP whose `filterIdentifier` is the band's (`GAIA/GAIA4.G`,
+`GAIA/GAIA4.Gbp`, `GAIA/GAIA4.Grp`); none, or more than one, is refused.
+`volightcurve` takes `transit_acq_flags` as the per-epoch label (the
+leftmost `meta.code` column not unique per row; `transit_id` is unique).
+
+AA And (2026-12-08): G 137 rows, BP 122, RP 122.
 
 An AF entry whose time is masked is dropped; other masked values stay masked.
 No magnitude error is derived. The per-CCD flag arrays are not carried
@@ -177,16 +302,19 @@ No magnitude error is derived. The per-CCD flag arrays are not carried
 by `volightcurve.write_vo_lightcurve` as TABLEDATA (lower-case `photcal`
 GROUPs, which `volightcurve` reads).
 
-The `CCD` sampling issues **two PhotCals**, one per kind of column:
+Each issued light curve has **two PhotCals**, one per kind of column
+(values for G; BP and RP below):
 
 | GROUP | Columns | zeroPointFlux | zeroPointReferenceMagnitude | Converts to |
 |---|---|---|---|---|
-| `photcal_flux` | `flux`, `flux_error` | `1 electron / s` | **G0 = 25.6273** (official, v3.5) | Gaia G magnitude, official DR4 system |
+| `photcal_flux` | `flux`, `flux_error` | `1 'electron'.s**-1` | **G0 = 25.6273** (official, v3.5) | Gaia G magnitude, official DR4 system |
 | `photcal_mag` | `mag` | `3328.164 Jy` (product) | **0** | flux density in Jy |
 
-Both carry the product's `filterIdentifier` (`GAIA/GAIA4.G`),
-`magnitudeSystem` (`Vega`) and `effectiveWavelength` (`6395 Angstrom`), and a
-`DESCRIPTION` explaining where their values come from (below).
+Both carry the product's `filterIdentifier`, `magnitudeSystem` (`Vega`) and
+`effectiveWavelength`, and a `DESCRIPTION` explaining where their values
+come from (below). For a `transit` BP or RP light curve the same rule gives
+BP0 = 25.3373 or RP0 = 24.7747 in `photcal_flux`, and the band's own Jy
+zero point (3663.729 or 2620.688) in `photcal_mag`.
 
 **Reference magnitude 0 (Jy group).** The product declares the zero-point
 flux but not the magnitude it belongs to. A Vega zero-point flux is the flux
@@ -215,28 +343,217 @@ arXiv:2612.05482 Sect. 2 (prints 25.6273). Quotes and the archive checks:
 [gaia_dr4_experimental/gaia_dr4_photometric_calibration.md](gaia_dr4_experimental/gaia_dr4_photometric_calibration.md).
 
 The flux group uses the official value; the `mag` column stays the archive's
-(v3.4). **So converting `flux` with `photcal_flux` gives `mag` + 0.0036, not
-`mag`.** This is deliberate and is stated in the issued file itself: in the
+(v3.4). **So converting `flux` with `photcal_flux` gives `mag` + 0.0036 (G),
++ 0.0060 (BP), + 0.0000 (RP), not `mag`.** This is deliberate and is stated in the issued file itself: in the
 `DESCRIPTION` of both photcal GROUPs, in the FIELD descriptions of `flux` and
 `mag`, and in an `INFO name="photometric_system"` on the RESOURCE, each with
-the values and sources. The constants are `GAIA_DR4_G_ZERO_POINT_MAG`
-(25.6273) and `GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG` (25.6237) in `config.py`.
+the values and sources. The constants are in `config.py`:
+`GAIA_DR4_BANDS` (code, filter, column prefix, both zero points per band),
+with `GAIA_DR4_G_ZERO_POINT_MAG` (25.6273),
+`GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG` (25.6237) and the BP and RP pairs.
 (An earlier version of this provider read 25.6273 as a typo for 25.6237; that
 was wrong. The evidence it collected is kept in
 [gaia_dr4_experimental/gaia_dr4_zero_points_doubts.md](gaia_dr4_experimental/gaia_dr4_zero_points_doubts.md).)
 
-**Checks before issuing.** The product's PhotCal must be for
-`GAIA/GAIA4.G`. Its own `mag` and `flux` must give the processing G0: for
-every observation with both, `|mag + 2.5·log10(flux) − 25.6237| ≤ 1e-4` mag.
-Otherwise nothing is issued (`ValueError` naming the zero point the product
-implies): recomputed archive magnitudes would make the texts above wrong. On
-`source_id` 30343944744320 (1148 observations, 2026-12-07), `flux` converted
-with `photcal_flux` minus `mag` is 0.003584 to 0.003585 mag.
+**Checks before issuing.** The PhotCal used must be for the band issued
+(`CCD`: the file's one GROUP must be `GAIA/GAIA4.G`).
 
-The zero-point unit is written as `electron / s` (astropy generic text), not
-the column's VOUnit text `'electron'.s**-1`: `volightcurve` rejects the
-VOUnit form as a zero-point unit (its `docs/known_issues.md`, issue 4).
+*Optional, temporary (data-sniffing experiment):* the product's own `mag`
+and `flux` must give the band's processing zero point: for every
+observation with both, `|mag + 2.5·log10(flux) − ZP_proc| ≤ 1e-4` mag
+(G 25.6237, BP 25.3313, RP 24.7747). Otherwise nothing is issued
+(`ValueError` naming the zero point the product implies): recomputed archive
+magnitudes would make the texts above wrong. It is not needed to retrieve
+the data. Switch: `CHECK_PROCESSING_ZERO_POINT` in `config.py` (on). On
+`source_id` 30343944744320 (1148 observations, 2026-12-07), `flux` converted
+with `photcal_flux` minus `mag` is 0.003584 to 0.003585 mag. On AA And
+`EPOCH_PHOTOMETRY` (2026-12-08): G 0.003584 to 0.003585, BP 0.005961 to
+0.005962, RP 0.000043 to 0.000044.
+
+**Zero-point unit.** The zero point of `photcal_flux` carries the flux
+columns' own unit text, `'electron'.s**-1`, as the product declares it on
+its flux FIELDs. One spelling per file: until 2026-12-08 the plugin wrote
+`electron / s` on the zero point and `'electron'.s**-1` on the columns, and
+Astropy then read the two as different units, so flux could not be
+converted (`volightcurve` `docs/known_issues.md`, issues 4 and 5). Before
+that change `volightcurve` read the VOUnit text in the wrong syntax (issue 4,
+fixed in the `volightcurve` working tree, not yet committed). Known
+limitation (issue 5): a process that read a file with unquoted `electron`
+(TESS style) before a Gaia file may still fail to convert Gaia flux.
+
+The tests check every issued light curve with
+`VOLightCurve.calibration_problems()` in a fresh Python process. The plugin
+does not call it when issuing.
+
+## 5. Recipe: AA And by hand (TOPCAT and terminal)
+
+Reproduces, step by step, what the `gaia_dr4_experimental` plugin does with
+the Gaia Archive's data. Example: V* AA And, Gaia
+DR3 1936512041221649536, whose Gaia DR4 `source_id` is the same number. All
+results below were obtained on 2026-12-08.
+
+**TOPCAT:** for the ADQL, use *VO → Table Access Protocol (TAP) Query*,
+service URL `https://gea.esac.esa.int/tap-server/tap`. For a file, use
+*File → Load Table*, *Location*: paste the URL or the path.
+**Terminal:** run the `curl` commands. The TAP ones return CSV.
+
+### Step 1. Gaia DR3 id → Gaia DR4 id
+
+Only needed when you start from a Simbad name or a Gaia DR3 id. With a DR4
+id, go to step 2.
+
+```sql
+SELECT source_id, dr3_source_id, angular_distance, magnitude_difference
+FROM gaiadr4.dr3_neighbourhood
+WHERE dr3_source_id = 1936512041221649536 AND probable_match = 'true'
+```
+
+```bash
+curl -sS -X POST https://gea.esac.esa.int/tap-server/tap/sync \
+  --data-urlencode "REQUEST=doQuery" --data-urlencode "LANG=ADQL" --data-urlencode "FORMAT=csv" \
+  --data-urlencode "QUERY=SELECT source_id, dr3_source_id, angular_distance, magnitude_difference FROM gaiadr4.dr3_neighbourhood WHERE dr3_source_id = 1936512041221649536 AND probable_match = 'true'"
+```
+
+Result:
+
+```
+source_id,dr3_source_id,angular_distance,magnitude_difference
+1936512041221649536,1936512041221649536,0.20907491,-0.013170242
+```
+
+One row, so the DR4 id is `1936512041221649536`. If there are several rows,
+the plugin takes the one with the smallest |`magnitude_difference`|. With
+none, it stops (empty search result).
+
+### Step 2. Discovery: the catalogue row
+
+```sql
+SELECT gs.source_id, gs.ra, gs.dec, gs.phot_g_mean_mag, vcr.classifier_best_class_name,
+  vs.num_selected_gccd, vs.num_selected_g_fov, vs.num_selected_bp, vs.num_selected_rp
+FROM gaiadr4.gaia_source AS gs
+JOIN gaiadr4.all_source_flags AS f ON gs.source_id = f.source_id
+LEFT JOIN gaiadr4.vari_classifier_result AS vcr ON gs.source_id = vcr.source_id
+  AND vcr.classifier_name = 'Ovr'
+LEFT JOIN gaiadr4.vari_summary AS vs ON gs.source_id = vs.source_id
+WHERE gs.source_id = 1936512041221649536 AND f.has_epoch_photometry = 'true'
+```
+
+```bash
+curl -sS -X POST https://gea.esac.esa.int/tap-server/tap/sync \
+  --data-urlencode "REQUEST=doQuery" --data-urlencode "LANG=ADQL" --data-urlencode "FORMAT=csv" \
+  --data-urlencode "QUERY=SELECT gs.source_id, gs.ra, gs.dec, gs.phot_g_mean_mag, vcr.classifier_best_class_name, vs.num_selected_gccd, vs.num_selected_g_fov, vs.num_selected_bp, vs.num_selected_rp FROM gaiadr4.gaia_source AS gs JOIN gaiadr4.all_source_flags AS f ON gs.source_id = f.source_id LEFT JOIN gaiadr4.vari_classifier_result AS vcr ON gs.source_id = vcr.source_id AND vcr.classifier_name = 'Ovr' LEFT JOIN gaiadr4.vari_summary AS vs ON gs.source_id = vs.source_id WHERE gs.source_id = 1936512041221649536 AND f.has_epoch_photometry = 'true'"
+```
+
+Result:
+
+```
+source_id,ra,dec,phot_g_mean_mag,classifier_best_class_name,num_selected_gccd,num_selected_g_fov,num_selected_bp,num_selected_rp
+1936512041221649536,346.34516631261863,47.67629010192446,10.798297,ECL,1057,124,117,117
+```
+
+The four catalogue rows take `ra_deg`, `dec_deg`, `mag` (G rows) and
+`object_class` from this, and `n_points` as a rough estimate: 1057 (`CCD`),
+124 (`transit` G), 117 (BP), 117 (RP); section 1. No row means the source has no epoch photometry, and the plugin
+returns an empty table.
+
+### Step 3. Download the archive file (`EPOCH_PHOTOMETRY_CCD`)
+
+```bash
+curl -sS -o aa_and_ccd.xml \
+  -w "HTTP %{http_code}, %{size_download} bytes, %{content_type}\n" \
+  "https://gea.esac.esa.int/data-server/data?ID=Gaia+DR4+1936512041221649536&RETRIEVAL_TYPE=EPOCH_PHOTOMETRY_CCD&LINKING_PARAMETER=SOURCE_ID"
+```
+
+Result: `HTTP 200, 77245 bytes, application/x-votable+xml`, after about 28 s.
+The file is a VOTable 1.4 serialised as `BINARY2`, with 137 rows (one per
+transit). In TOPCAT, load the same URL or `aa_and_ccd.xml`. Its layout is in
+section 3.
+
+### Step 4 (optional). Check the archive's zero point (TOPCAT)
+
+Not needed to retrieve the data: skip to step 5. This is a temporary check
+from our data-sniffing experiment, which the plugin runs while
+`CHECK_PROCESSING_ZERO_POINT` in `config.py` is on. On the archive table, add
+a column with the expression:
+
+```
+sm_mag + 2.5*log10(sm_flux)
+```
+
+Result: from 25.62371 to 25.62372 on all 137 rows, the processing zero point
+(v3.4). With the switch on, the plugin refuses a file where this differs
+from 25.6237 by more than 1e-4 mag (section 4).
+
+### Step 5. One row per CCD (the plugin's code)
+
+TOPCAT cannot unroll the `af_*` arrays into rows, so this step runs the
+plugin's function on the file from step 3. Use any Python environment with
+`lc_discovery` installed:
+
+```bash
+python - <<'EOF'
+from pathlib import Path
+from lc_discovery.providers.gaia_dr4_experimental.fetch_metadata import flatten_ccd_product
+
+raw = Path("aa_and_ccd.xml").read_bytes()
+out = flatten_ccd_product(raw, source_id=1936512041221649536,
+                          ra_deg=346.34516631261863, dec_deg=47.67629010192446)
+Path("aa_and_ccd_flat.vot").write_bytes(out)
+EOF
+```
+
+The coordinates are the `ra` and `dec` from step 2. With SM left out (the
+default, section 4) the output is byte-identical (352508 bytes, checked
+2026-12-08) to what the package
+issues for the `CCD` catalogue row: with
+`t = search("gaia_dr4_experimental", archive_id="1936512041221649536")`,
+`fetch(t["lc_key"][t["sampling"] == "CCD"][0])` (the package returns the
+four rows in its own order, not the plugin's: on 2026-12-08 the BP row came
+first).
+
+Result: 1197 rows, all with `ccd_strip` = `AF` (AF entries without a time
+are dropped). With `CCD_SAMPLING_INCLUDE_SM = True`: 1334 rows (391404
+bytes), 137 of them `SM`, one per transit. Check in TOPCAT on
+`aa_and_ccd_flat.vot`:
+
+| Expression | Result | Meaning |
+|---|---|---|
+| `25.6273 - 2.5*log10(flux) - mag` | 0.003584 to 0.003585 | the flux PhotCal (v3.5) gives `mag` + 0.0036 (section 4) |
+
+### Step 6. Transit light curves (`EPOCH_PHOTOMETRY`)
+
+```bash
+curl -sS -o aa_and_epoch.xml \
+  -w "HTTP %{http_code}, %{size_download} bytes, %{content_type}\n" \
+  "https://gea.esac.esa.int/data-server/data?ID=Gaia+DR4+1936512041221649536&RETRIEVAL_TYPE=EPOCH_PHOTOMETRY&LINKING_PARAMETER=SOURCE_ID"
+```
+
+Result: a `BINARY2` VOTable of 32544 bytes, 137 rows (one per transit), G, BP
+and RP side by side (section 3). In TOPCAT, one band is the file with a row
+subset, e.g. `!NULL_bp_obs_time` for BP (122 rows), and the columns
+`bp_obs_time`, `bp_flux`, `bp_flux_error`, `bp_flux_over_error`, `bp_mag`,
+`transit_id`, `transit_acq_flags`, `transit_proc_flags`. The plugin's code,
+one band per call:
+
+```bash
+python - <<'EOF'
+from pathlib import Path
+from lc_discovery.providers.gaia_dr4_experimental.fetch_metadata import issue_transit_band
+
+raw = Path("aa_and_epoch.xml").read_bytes()
+for band in ("G", "BP", "RP"):
+    out = issue_transit_band(raw, source_id=1936512041221649536, band_code=band,
+                             ra_deg=346.34516631261863, dec_deg=47.67629010192446)
+    Path(f"aa_and_transit_{band}.vot").write_bytes(out)
+EOF
+```
+
+Result: G 137 rows (44257 bytes), BP 122 (37982), RP 122 (38077). Check in
+TOPCAT on `aa_and_transit_BP.vot`: `25.3373 - 2.5*log10(flux) - mag` is
+0.005961 to 0.005962 (BP: official minus processing zero point).
 
 ## Cache and refresh
 
-None (`supports_force_refresh=False`, `supports_cache_purge=False`).
+None (`supports_force_refresh=False`, `supports_cache_purge=False`). Every
+fetch downloads the archive file again; the three transit bands download
+the same `EPOCH_PHOTOMETRY` file three times.

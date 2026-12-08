@@ -17,7 +17,7 @@ from lc_discovery.coverage import ALL_SKY_MOC, WAVEBAND_OPTICAL, MissionCoverage
 from lc_discovery.lc_key import decode_lc_key
 from lc_discovery.providers.gaia_dr4_experimental import config, datalink
 from lc_discovery.providers.gaia_dr4_experimental.catalog import map_source_table_to_catalog
-from lc_discovery.providers.gaia_dr4_experimental.fetch_metadata import flatten_ccd_product
+from lc_discovery.providers.gaia_dr4_experimental.fetch_metadata import flatten_ccd_product, issue_transit_band
 from lc_discovery.shared import gaia_dr3_source_id as dr3_ids
 from lc_discovery.shared.gaia_dr4_source_id import format_gaia_source_name, parse_gaia_source_id
 from lc_discovery.simbad import SimbadResolveResult
@@ -33,12 +33,14 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
     display_name = config.DISPLAY_NAME
     export_profile = config.PROVIDER_ID
     description = (
-        "EXPERIMENTAL. Gaia DR4 epoch photometry at CCD level (one sky-mapper "
-        "and up to nine astrometric-field observations per transit), for "
-        "trying retrieval and layout before they reach the Gaia DR4 mission.\n"
+        "EXPERIMENTAL. Gaia DR4 epoch photometry, for trying retrieval and "
+        "layout before they reach the Gaia DR4 mission. Two samplings: CCD "
+        "(G only; one row per sky-mapper or astrometric-field CCD observation) "
+        "and transit (G, BP or RP; one row per field-of-view transit).\n"
         "Where from: the Gaia Archive (gea.esac.esa.int); discovery by TAP, "
-        "the product from the data server (RETRIEVAL_TYPE=EPOCH_PHOTOMETRY_CCD).\n"
-        "Bands: G only (the CCD-level product has no BP or RP).\n"
+        "the file from the data server (RETRIEVAL_TYPE=EPOCH_PHOTOMETRY_CCD "
+        "or EPOCH_PHOTOMETRY), by URL, without the slow DataLink links call.\n"
+        "Bands: G (CCD and transit), BP and RP (transit).\n"
         "Time coverage: TO CONFIRM.\n"
         "Sky: all sky; only sources with has_epoch_photometry.\n"
         "Id lookup: Gaia DR4 source_id (digits, or \"Gaia DR4 <digits>\"), or "
@@ -47,19 +49,25 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
         "Name lookup: from Simbad's identifiers, a \"Gaia DR4 \" one if listed, "
         "else the \"Gaia DR3 \" one, translated as above. No cone search.\n"
         "Calibration: filter, Jy zero point and magnitude system from each "
-        "downloaded product's own PhotCal. The CCD sampling adds "
-        "the official DR4 G zero point for electron/s fluxes, G0 = 25.6273 mag "
-        "(passbands v3.5). Its mag column stays the archive's, computed with "
-        "the processing zero point 25.6237 (v3.4), so flux converted to G is "
-        "mag + 0.0036; the issued file says so - see "
+        "downloaded file's own PhotCal. Each light curve adds the official "
+        "DR4 zero point for electron/s fluxes (passbands v3.5: G 25.6273, BP "
+        "25.3373, RP 24.7747 mag). Its mag column stays the archive's, computed "
+        "with the processing zero points (v3.4: G 25.6237, BP 25.3313, RP "
+        "24.7747), so flux converted to magnitude is mag + 0.0036 (G), + 0.0060 "
+        "(BP), + 0 (RP); the issued file says so - see "
         "docs/providers/gaia_dr4_experimental/gaia_dr4_photometric_calibration.md.\n"
         "Reference: TO CONFIRM.\n"
         "Search row columns: distance_arcsec (0), ra_deg, dec_deg, object_name, "
-        "filter_name (Gaia G), lc_key, survey, provider_note and Sampling are "
-        "always filled; mag (mean G) and object_class when the archive has "
-        "them. Empty: filter_identifier (known only from the product), "
-        "t_min, t_max, n_points, period, epoch. One row per source, Sampling "
-        "CCD: the light curve has one row per SM or AF CCD observation."
+        "filter_name (Gaia G, BP or RP), lc_key, survey, provider_note and "
+        "Sampling are always filled; mag (mean G, on G rows only) and "
+        "object_class when the archive has them. Empty: filter_identifier "
+        "(known only from the file), t_min, t_max, period, epoch. n_points is a "
+        "rough estimate (at most the rows issued) from gaiadr4.vari_summary "
+        "num_selected_gccd (CCD), num_selected_g_fov / _bp / _rp (transit), "
+        "empty for sources not in vari_summary. "
+        "Four rows per source: Sampling CCD (Gaia G), and Sampling transit "
+        "for Gaia G, BP and RP. Each band downloads the whole three-band file "
+        "again (no cache)."
     )
     data_group = config.PROVIDER_ID
     is_subset = False
@@ -80,7 +88,7 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
         provides_catalog_epoch_period=False,
         supports_discovery_time_filter=False,
         discovery_catalog_includes_object_class=True,
-        discovery_catalog_includes_n_points=False,
+        discovery_catalog_includes_n_points=True,
         catalog_extra_columns=config.CATALOG_EXTRA_COLUMNS,
     )
     is_mock = False
@@ -179,7 +187,7 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
         force_refresh: bool = False,
         discovery_context=None,
     ) -> bytes:
-        """Downloads the EPOCH_PHOTOMETRY_CCD file and issues the sampling the key names.
+        """Downloads the archive file and issues the sampling (and band) the key names.
 
         Args:
             lc_key (str): Serialised fetch handle from a catalogue row.
@@ -187,7 +195,7 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
             discovery_context: Unused.
 
         Returns:
-            bytes: VOTable, one row per CCD observation.
+            bytes: VOTable, one row per CCD observation (CCD) or per transit in one band (transit).
 
         Raises:
             ValueError: Invalid key, unknown sampling, an unusable file, or
@@ -204,13 +212,24 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
         if sampling not in config.SAMPLING_LABELS:
             raise ValueError(f"{self.display_name}: unknown sampling {sampling!r} in lc_key.")
 
+        ra_deg, dec_deg = payload.get("ra_deg"), payload.get("dec_deg")
+        if sampling == config.SAMPLING_TRANSIT:
+            band_code = payload.get("band")
+            if band_code not in config.TRANSIT_BAND_CODES:
+                raise ValueError(f"{self.display_name}: unknown band {band_code!r} in lc_key.")
+            logger.info("%s fetch source_id=%s sampling=%s band=%s", self.display_name, source_id, sampling, band_code)
+            raw_bytes = datalink.fetch_product_bytes(source_id, config.RETRIEVAL_TYPE_EPOCH_PHOTOMETRY)
+            return issue_transit_band(
+                raw_bytes, source_id=source_id, band_code=band_code, ra_deg=ra_deg, dec_deg=dec_deg
+            )
+
         logger.info("%s fetch source_id=%s sampling=%s", self.display_name, source_id, sampling)
         raw_bytes = datalink.fetch_product_bytes(source_id, config.RETRIEVAL_TYPE_EPOCH_PHOTOMETRY_CCD)
         return flatten_ccd_product(
             raw_bytes,
             source_id=source_id,
-            ra_deg=payload.get("ra_deg"),
-            dec_deg=payload.get("dec_deg"),
+            ra_deg=ra_deg,
+            dec_deg=dec_deg,
         )
 
     def _dr4_source_id_of_dr3(self, dr3_source_id: int) -> int | None:
