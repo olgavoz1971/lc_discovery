@@ -92,6 +92,9 @@ search_catalog(
     radius_arcsec: float | None = None,
     object_name: str | None = None,
     archive_id: str | None = None,
+    time_start_mjd: float | None = None,
+    time_end_mjd: float | None = None,
+    centre_epoch: float | None = None,
     **mission_options,
 ) -> Table
 ```
@@ -101,6 +104,7 @@ search_catalog(
 | `ra_deg`, `dec_deg`, `radius_arcsec` | Cone search when `supports_cone_search` |
 | `object_name` | The provider parses the name or id (`Gaia DR3 123...`, `TIC ...`) and queries its archive. It does not convert an id to a cone search. |
 | `archive_id` | Direct id lookup, no coordinates |
+| `centre_epoch` (with a cone) | Optional epoch of the cone centre, Julian year (e.g. 2000.0 for a Simbad position). A plugin that supports it moves its catalogue positions to that epoch before applying the radius and `distance_arcsec`, so a high proper-motion star is found where the centre catalogue put it. **It makes the query slower** (the search cone is widened and every source in it is propagated). `None` (default): no propagation. Plugins that do not support it ignore it; today only `gaia_dr4_experimental` uses it (its description says so). |
 
 Only the plugin parses mission-specific formats (`Gaia DR3 ...`, `TIC ...`, KIC).
 

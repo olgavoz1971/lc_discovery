@@ -6,7 +6,8 @@ shape Gaia DR4 epoch photometry, separate from the production
 can be changed or removed without affecting that provider. To remove it:
 delete `src/lc_discovery/providers/gaia_dr4_experimental/`, this note (and
 `docs/providers/gaia_dr4_experimental/`, after moving any finding still open),
-`tests/test_lc_providers_gaia_dr4_experimental.py`, and its two lines in
+`tests/test_lc_providers_gaia_dr4_experimental.py`,
+`tests/test_lc_providers_gaia_dr4_experimental_cone.py`, and its two lines in
 `src/lc_discovery/registry.py`.
 
 Own data group (`data_group = mission_id`, rank 1): it serves a different
@@ -14,7 +15,7 @@ product shape from `gaia_dr4`, so a host lists it separately.
 
 ## 1. Discovery
 
-Id and name lookup; no cone search.
+Id, name and cone lookup. An id or a name, when given, wins over the cone.
 
 - **Gaia DR4 id:** `source_id` as digits or `Gaia DR4 <digits>`. Bare digits
   always mean a DR4 id.
@@ -50,13 +51,16 @@ FROM gaiadr4.gaia_source AS gs
 JOIN gaiadr4.all_source_flags AS f ON gs.source_id = f.source_id
 LEFT JOIN gaiadr4.vari_classifier_result AS vcr ON gs.source_id = vcr.source_id
   AND vcr.classifier_name = 'Ovr'
-LEFT JOIN gaiadr4.vari_summary AS vs ON gs.source_id = vs.source_id
 WHERE gs.source_id = <source_id> AND f.has_epoch_photometry = 'true'
 ```
 
-(The `SELECT` list also has `vs.num_selected_gccd, vs.num_selected_g_fov,
-vs.num_selected_bp, vs.num_selected_rp`, for `n_points` below; written out in
-full in section 5, step 2. Confirmed live 2026-12-08, about 9 s.)
+With `RETRIEVE_N_POINTS_ESTIMATE` switched on (`config.py`; **off** by
+default, see `n_points` below) the query also has
+`LEFT JOIN gaiadr4.vari_summary AS vs ON gs.source_id = vs.source_id` and
+`vs.num_selected_gccd, vs.num_selected_g_fov, vs.num_selected_bp,
+vs.num_selected_rp` in the `SELECT` list. Both forms are written out in
+section 5, step 2. AA And, 2026-12-09: 4.5 s without, 10.9 s with
+`vari_summary`.
 
 `gaiadr4.vari_classifier_result` has one row per classifier: for
 1936512041221649536 (AA And) `classifier_name` `Ovr` and `OvrCv`, both
@@ -77,6 +81,14 @@ issued light curve is: `CCD`, one CCD observation; `transit`, one transit
 (one field-of-view crossing) in one band (section 4). Bands are told apart
 by `filter_name`, as in the other Gaia plugins. `mag` is the mean G
 magnitude from `gaia_source`, so it is given on the G rows only.
+
+**`n_points` is switched off by default** (`RETRIEVE_N_POINTS_ESTIMATE =
+False` in `config.py`, agreed 2026-12-09): its only source,
+`gaiadr4.vari_summary`, has **no indexed column** (TAP_SCHEMA: all 132
+columns `indexed = 0`, checked 2026-12-09), so every lookup scans the table
+(one id: about 6 s more; 100 ids: 16 to 22 s). Switched off, `n_points` is
+empty and `vari_summary` is not queried. The rest of this paragraph describes
+it switched on.
 
 **`n_points` is a rough estimate, not the row count.** The exact number of
 rows is known only after download; the archive has no exact count before it
@@ -109,6 +121,88 @@ not a plottable light curve (`volightcurve` fails on its array `meta.code`
 columns, and the host on its array photometry), and every value it could plot
 is in the `CCD` sampling. The present `transit` sampling reads the
 archive's own per-transit file instead.
+
+### Cone search
+
+Every source with epoch photometry inside the cone is listed, nearest first,
+four rows each (table above). **None is picked**: a cone at a position can
+hold neighbours, and the nearest is not always the object wanted.
+`distance_arcsec` is the distance from the centre; `ra_deg` and `dec_deg`
+are always the catalogue position at epoch **J2017.5** (`ref_epoch`; checked
+2026-12-09 on Barnard's star, 4472832822427129472).
+
+**`centre_epoch`** (optional, Julian year, default `None`): the epoch of the
+cone centre. Catalogues give positions at different epochs (Simbad at
+J2000.0, Gaia DR4 at J2017.5). A star with a high proper motion can then lie
+far from the centre at J2017.5. Barnard's star is 181.72" from its J2000.0
+position.
+
+- `None`: **no propagation**. The radius and `distance_arcsec` use the
+  J2017.5 positions. This is the default; with a wide radius, propagation
+  changes little and only costs time.
+- An epoch: the Gaia positions are moved to it on the server, then the
+  radius and `distance_arcsec` are applied to the moved positions. Barnard's
+  star at its J2000.0 position with radius 10": found at 0.0018" with
+  `centre_epoch=2000.0`, not found without it.
+
+**`centre_epoch` makes the search slower.** The spatial index covers only the
+stored `ra`, `dec`, so the query cannot select on the moved positions
+directly. It takes an indexed cone widened by the most a star can move
+between the two epochs, `|centre_epoch - 2017.5| x 10.5"/yr` (184" for
+2000.0), and propagates every source in it:
+
+```sql
+SELECT TOP 100 gs.source_id, gs.ra, gs.dec, gs.phot_g_mean_mag,
+  DISTANCE(ivo_epoch_prop_pos(gs.ra, gs.dec, gs.parallax, gs.pmra, gs.pmdec,
+           gs.radial_velocity, gs.ref_epoch, <epoch>), POINT(<ra>, <dec>)) * 3600.0 AS distance_arcsec
+FROM gaiadr4.gaia_source AS gs
+WHERE 1 = CONTAINS(POINT(gs.ra, gs.dec), CIRCLE(<ra>, <dec>, (<r> + |<epoch> - 2017.5| * 10.5) / 3600))
+  AND DISTANCE(ivo_epoch_prop_pos(...same...), POINT(<ra>, <dec>)) <= <r> / 3600
+ORDER BY distance_arcsec
+```
+
+Without an epoch: `POINT(gs.ra, gs.dec)` instead of `ivo_epoch_prop_pos(...)`,
+radius `<r>`, no second condition.
+
+- 10.5"/yr: Barnard's star has the largest known proper motion; its DR4
+  total is 10.395"/yr (`pmra` -801.657, `pmdec` 10364.292 mas/yr), rounded
+  up (agreed 2026-12-09). Parallax and radial velocity also move a star, by
+  far less than the 1.8" of slack this leaves over 17.5 years.
+- `ivo_epoch_prop_pos(ra, dec, parallax, pmra, pmdec, radial_velocity,
+  ref_epoch, target_epoch) -> POINT` (degrees). The archive's capabilities
+  (`https://gea.esac.esa.int/tap-server/tap/capabilities`) list it without
+  parameters; the order was found by test on 2026-12-09. With `NULL`
+  proper motion or parallax it returns the position unchanged
+  (4472832135230718592: 10.2403" before and after). `esdc_epoch_prop_pos`
+  takes the same arguments but returns a string in radians; not used.
+
+**Up to four queries.** The cone reads `gaia_source` only. Joining
+`all_source_flags` in the cone timed out (HTTP 408 after about 62 s, also as
+an `IN` subquery), and the two variability LEFT JOINs made a 10" cone take
+41 s instead of 3 to 5 s (2026-12-09). So, for the ids the cone returns:
+
+1. `all_source_flags WHERE source_id IN (...) AND has_epoch_photometry = 'true'`
+   (indexed; 100 ids in 3.5 s);
+2. `vari_classifier_result WHERE source_id IN (...) AND classifier_name = 'Ovr'`
+   (indexed; 3.3 s);
+3. only with `RETRIEVE_N_POINTS_ESTIMATE` (off by default):
+   `vari_summary WHERE source_id IN (...)`, for `n_points`. The table has
+   **no indexed column**: 16 to 22 s for 100 ids, the slowest step.
+
+Steps 2 and 3 run only for sources with epoch photometry. Whole cone search
+with `n_points` switched on, measured through `api.search` on 2026-12-09:
+10" around Barnard's star, 16.5 s without `centre_epoch`, 34.8 s with
+2000.0; 3" around 4472807774175847936, 13.9 s (the same class and
+`n_points` as its id lookup). Every query, for AA And, ready for TOPCAT:
+section 5, step 2b.
+
+`centre_epoch` must lie in **1900 to 2100** (agreed 2026-12-09); outside,
+or not a number, the search raises `ValueError`. At 1900 the margin is
+1233.75" (0.34 deg).
+
+`TOP 100` (`max_discovery_catalog_rows`) counts `gaia_source` rows, with or
+without epoch photometry. A full cone is marked "may be truncated" ("Gaia DR4
+sources").
 
 `filter_identifier` is **left empty** in search rows. The calibration is
 known only once the archive product is downloaded; the search does not
@@ -390,7 +484,7 @@ does not call it when issuing.
 Reproduces, step by step, what the `gaia_dr4_experimental` plugin does with
 the Gaia Archive's data. Example: V* AA And, Gaia
 DR3 1936512041221649536, whose Gaia DR4 `source_id` is the same number. All
-results below were obtained on 2026-12-08.
+results below were obtained on 2026-12-08, unless a step gives another date.
 
 **TOPCAT:** for the ADQL, use *VO → Table Access Protocol (TAP) Query*,
 service URL `https://gea.esac.esa.int/tap-server/tap`. For a file, use
@@ -427,6 +521,33 @@ none, it stops (empty search result).
 
 ### Step 2. Discovery: the catalogue row
 
+As the plugin queries it by default (`n_points` switched off):
+
+```sql
+SELECT gs.source_id, gs.ra, gs.dec, gs.phot_g_mean_mag, vcr.classifier_best_class_name
+FROM gaiadr4.gaia_source AS gs
+JOIN gaiadr4.all_source_flags AS f ON gs.source_id = f.source_id
+LEFT JOIN gaiadr4.vari_classifier_result AS vcr ON gs.source_id = vcr.source_id
+  AND vcr.classifier_name = 'Ovr'
+WHERE gs.source_id = 1936512041221649536 AND f.has_epoch_photometry = 'true'
+```
+
+```bash
+curl -sS -X POST https://gea.esac.esa.int/tap-server/tap/sync \
+  --data-urlencode "REQUEST=doQuery" --data-urlencode "LANG=ADQL" --data-urlencode "FORMAT=csv" \
+  --data-urlencode "QUERY=SELECT gs.source_id, gs.ra, gs.dec, gs.phot_g_mean_mag, vcr.classifier_best_class_name FROM gaiadr4.gaia_source AS gs JOIN gaiadr4.all_source_flags AS f ON gs.source_id = f.source_id LEFT JOIN gaiadr4.vari_classifier_result AS vcr ON gs.source_id = vcr.source_id AND vcr.classifier_name = 'Ovr' WHERE gs.source_id = 1936512041221649536 AND f.has_epoch_photometry = 'true'"
+```
+
+Result (2026-12-09, 4.5 s):
+
+```
+source_id,ra,dec,phot_g_mean_mag,classifier_best_class_name
+1936512041221649536,346.34516631261863,47.67629010192446,10.798297,ECL
+```
+
+With `RETRIEVE_N_POINTS_ESTIMATE` switched on, the plugin also reads the
+`n_points` estimate from `vari_summary` (no index; 10.9 s):
+
 ```sql
 SELECT gs.source_id, gs.ra, gs.dec, gs.phot_g_mean_mag, vcr.classifier_best_class_name,
   vs.num_selected_gccd, vs.num_selected_g_fov, vs.num_selected_bp, vs.num_selected_rp
@@ -452,9 +573,154 @@ source_id,ra,dec,phot_g_mean_mag,classifier_best_class_name,num_selected_gccd,nu
 ```
 
 The four catalogue rows take `ra_deg`, `dec_deg`, `mag` (G rows) and
-`object_class` from this, and `n_points` as a rough estimate: 1057 (`CCD`),
-124 (`transit` G), 117 (BP), 117 (RP); section 1. No row means the source has no epoch photometry, and the plugin
-returns an empty table.
+`object_class` from this, and, when switched on, `n_points` as a rough
+estimate: 1057 (`CCD`), 124 (`transit` G), 117 (BP), 117 (RP); section 1.
+No row means the source has no epoch photometry, and the plugin returns an
+empty table.
+
+### Step 2b. Discovery by cone (instead of steps 1 and 2)
+
+Centre: AA And's Simbad position, which is at epoch J2000.0 (Simbad `basic`,
+`ra` 346.34518681106, `dec` 47.6763108433, `coo_bibcode`
+2020yCat.1350....0G; queried 2026-12-09 on
+`https://simbad.harvard.edu/simbad/sim-tap/sync`). Radius 10". All results
+below: 2026-12-09.
+
+**2b.1 The cone, without `centre_epoch`** (the default; distances at the
+Gaia DR4 epoch J2017.5):
+
+```sql
+SELECT TOP 100 gs.source_id, gs.ra, gs.dec, gs.phot_g_mean_mag,
+  DISTANCE(POINT(gs.ra, gs.dec), POINT(346.34518681106, 47.6763108433)) * 3600.0 AS distance_arcsec
+FROM gaiadr4.gaia_source AS gs
+WHERE 1 = CONTAINS(POINT(gs.ra, gs.dec), CIRCLE(346.34518681106, 47.6763108433, 0.002777777777777778))
+ORDER BY distance_arcsec
+```
+
+```bash
+curl -sS -X POST https://gea.esac.esa.int/tap-server/tap/sync \
+  --data-urlencode "REQUEST=doQuery" --data-urlencode "LANG=ADQL" --data-urlencode "FORMAT=csv" \
+  --data-urlencode "QUERY=SELECT TOP 100 gs.source_id, gs.ra, gs.dec, gs.phot_g_mean_mag, DISTANCE(POINT(gs.ra, gs.dec), POINT(346.34518681106, 47.6763108433)) * 3600.0 AS distance_arcsec FROM gaiadr4.gaia_source AS gs WHERE 1 = CONTAINS(POINT(gs.ra, gs.dec), CIRCLE(346.34518681106, 47.6763108433, 0.002777777777777778)) ORDER BY distance_arcsec"
+```
+
+Result (1.9 s):
+
+```
+source_id,ra,dec,phot_g_mean_mag,distance_arcsec
+1936512041221649536,346.34516631261863,47.67629010192446,10.798297,0.08968981109962632
+1936512041218078592,346.3421382010094,47.676356222389394,18.55257,7.391467658339864
+1936512041218082304,346.34862678464026,47.675779764628764,19.169046,8.554730081650323
+1936512041221649664,346.34388020931897,47.67399605349662,16.998669,8.91482540798481
+```
+
+**2b.2 The same cone with `centre_epoch=2000.0`.** The Gaia positions are
+moved to J2000.0 before the radius and the distance are applied. The
+indexed cone is widened by (2017.5 - 2000.0) x 10.5" = 183.75", so its
+radius is (10 + 183.75) / 3600 = 0.05381944444444445 deg:
+
+```sql
+SELECT TOP 100 gs.source_id, gs.ra, gs.dec, gs.phot_g_mean_mag,
+  DISTANCE(ivo_epoch_prop_pos(gs.ra, gs.dec, gs.parallax, gs.pmra, gs.pmdec, gs.radial_velocity, gs.ref_epoch, 2000.0),
+           POINT(346.34518681106, 47.6763108433)) * 3600.0 AS distance_arcsec
+FROM gaiadr4.gaia_source AS gs
+WHERE 1 = CONTAINS(POINT(gs.ra, gs.dec), CIRCLE(346.34518681106, 47.6763108433, 0.05381944444444445))
+  AND DISTANCE(ivo_epoch_prop_pos(gs.ra, gs.dec, gs.parallax, gs.pmra, gs.pmdec, gs.radial_velocity, gs.ref_epoch, 2000.0),
+               POINT(346.34518681106, 47.6763108433)) <= 0.002777777777777778
+ORDER BY distance_arcsec
+```
+
+```bash
+curl -sS -X POST https://gea.esac.esa.int/tap-server/tap/sync \
+  --data-urlencode "REQUEST=doQuery" --data-urlencode "LANG=ADQL" --data-urlencode "FORMAT=csv" \
+  --data-urlencode "QUERY=SELECT TOP 100 gs.source_id, gs.ra, gs.dec, gs.phot_g_mean_mag, DISTANCE(ivo_epoch_prop_pos(gs.ra, gs.dec, gs.parallax, gs.pmra, gs.pmdec, gs.radial_velocity, gs.ref_epoch, 2000.0), POINT(346.34518681106, 47.6763108433)) * 3600.0 AS distance_arcsec FROM gaiadr4.gaia_source AS gs WHERE 1 = CONTAINS(POINT(gs.ra, gs.dec), CIRCLE(346.34518681106, 47.6763108433, 0.05381944444444445)) AND DISTANCE(ivo_epoch_prop_pos(gs.ra, gs.dec, gs.parallax, gs.pmra, gs.pmdec, gs.radial_velocity, gs.ref_epoch, 2000.0), POINT(346.34518681106, 47.6763108433)) <= 0.002777777777777778 ORDER BY distance_arcsec"
+```
+
+Result (3.0 s):
+
+```
+source_id,ra,dec,phot_g_mean_mag,distance_arcsec
+1936512041221649536,346.34516631261863,47.67629010192446,10.798297,6.975193042964194E-4
+1936512041218078592,346.3421382010094,47.676356222389394,18.55257,7.293196065282683
+1936512041218082304,346.34862678464026,47.675779764628764,19.169046,8.585511570204302
+1936512041221649664,346.34388020931897,47.67399605349662,16.998669,8.814869605246978
+```
+
+The same four sources. AA And moves from 0.0897" to 0.0007": Simbad's
+position comes from Gaia (`coo_bibcode` 2020yCat.1350....0G) at J2000.0. AA And's proper motion is small
+(Simbad `pmra` -2.849, `pmdec` -4.274 mas/yr), so here the epoch changes the
+distances only slightly; for Barnard's star it decides whether the star is
+found at all (section 1, "Cone search").
+
+**2b.3 Which of them have epoch photometry** (the ids from 2b.1 or 2b.2):
+
+```sql
+SELECT source_id FROM gaiadr4.all_source_flags
+WHERE source_id IN (1936512041221649536, 1936512041218078592, 1936512041218082304, 1936512041221649664)
+  AND has_epoch_photometry = 'true'
+```
+
+```bash
+curl -sS -X POST https://gea.esac.esa.int/tap-server/tap/sync \
+  --data-urlencode "REQUEST=doQuery" --data-urlencode "LANG=ADQL" --data-urlencode "FORMAT=csv" \
+  --data-urlencode "QUERY=SELECT source_id FROM gaiadr4.all_source_flags WHERE source_id IN (1936512041221649536, 1936512041218078592, 1936512041218082304, 1936512041221649664) AND has_epoch_photometry = 'true'"
+```
+
+Result (2.4 s): all four.
+
+```
+source_id
+1936512041218078592
+1936512041221649536
+1936512041221649664
+1936512041218082304
+```
+
+**2b.4 The class** (only for the ids from 2b.3):
+
+```sql
+SELECT source_id, classifier_best_class_name FROM gaiadr4.vari_classifier_result
+WHERE source_id IN (1936512041221649536, 1936512041218078592, 1936512041218082304, 1936512041221649664)
+  AND classifier_name = 'Ovr'
+```
+
+```bash
+curl -sS -X POST https://gea.esac.esa.int/tap-server/tap/sync \
+  --data-urlencode "REQUEST=doQuery" --data-urlencode "LANG=ADQL" --data-urlencode "FORMAT=csv" \
+  --data-urlencode "QUERY=SELECT source_id, classifier_best_class_name FROM gaiadr4.vari_classifier_result WHERE source_id IN (1936512041221649536, 1936512041218078592, 1936512041218082304, 1936512041221649664) AND classifier_name = 'Ovr'"
+```
+
+Result (2.0 s): only AA And has a class.
+
+```
+source_id,classifier_best_class_name
+1936512041221649536,ECL
+```
+
+**2b.5 `n_points` estimate, only with `RETRIEVE_N_POINTS_ESTIMATE`** (off by
+default; `vari_summary` has no index):
+
+```sql
+SELECT source_id, num_selected_gccd, num_selected_g_fov, num_selected_bp, num_selected_rp
+FROM gaiadr4.vari_summary
+WHERE source_id IN (1936512041221649536, 1936512041218078592, 1936512041218082304, 1936512041221649664)
+```
+
+```bash
+curl -sS -X POST https://gea.esac.esa.int/tap-server/tap/sync \
+  --data-urlencode "REQUEST=doQuery" --data-urlencode "LANG=ADQL" --data-urlencode "FORMAT=csv" \
+  --data-urlencode "QUERY=SELECT source_id, num_selected_gccd, num_selected_g_fov, num_selected_bp, num_selected_rp FROM gaiadr4.vari_summary WHERE source_id IN (1936512041221649536, 1936512041218078592, 1936512041218082304, 1936512041221649664)"
+```
+
+Result (14.7 s for four ids): only AA And has a row.
+
+```
+source_id,num_selected_gccd,num_selected_g_fov,num_selected_bp,num_selected_rp
+1936512041221649536,1057,124,117,117
+```
+
+The plugin makes four catalogue rows per source from these (section 1),
+16 rows here, nearest source first. Positions (`ra_deg`, `dec_deg`) are the
+J2017.5 values from 2b.1 or 2b.2; `distance_arcsec` is from the cone used.
 
 ### Step 3. Download the archive file (`EPOCH_PHOTOMETRY_CCD`)
 

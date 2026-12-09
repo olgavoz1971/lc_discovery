@@ -191,7 +191,7 @@ def test_registered_with_own_data_group_and_gaia_dr4_unchanged():
     assert experimental.data_group == config.PROVIDER_ID
     assert experimental.group_rank == 1
     assert experimental.capabilities.supports_id_lookup is True
-    assert experimental.capabilities.supports_cone_search is False
+    assert experimental.capabilities.supports_cone_search is True
     assert experimental.capabilities.supports_name_resolve is True
     assert by_id["gaia_dr4"].data_group == "gaia_dr4_epoch_photometry"
 
@@ -237,15 +237,28 @@ def test_n_points_estimate_empty_without_vari_summary_row():
     assert not any(column in catalog.colnames for column in config.N_POINTS_ESTIMATE_COLUMNS.values())
 
 
-def test_by_id_query_reads_vari_summary_counts():
-    adql = config.adql_gaia_source_by_id(SOURCE_ID)
+def test_by_id_query_reads_vari_summary_counts_when_switched_on():
+    adql = config.adql_gaia_source_by_id(SOURCE_ID, with_n_points=True)
     assert "LEFT JOIN gaiadr4.vari_summary AS vs ON gs.source_id = vs.source_id" in adql
     for column in ("num_selected_gccd", "num_selected_g_fov", "num_selected_bp", "num_selected_rp"):
         assert f"vs.{column}" in adql
 
 
-def test_search_catalog_id_only(monkeypatch):
-    """A source_id runs the TAP lookup; no id gives an empty table without a query."""
+def test_n_points_is_switched_off_by_default():
+    """vari_summary has no index: by default it is not queried and n_points stays empty."""
+    assert config.RETRIEVE_N_POINTS_ESTIMATE is False
+    adql = config.adql_gaia_source_by_id(SOURCE_ID)
+    assert "vari_summary" not in adql and "num_selected" not in adql
+    assert "LEFT JOIN gaiadr4.vari_classifier_result" in adql
+    assert GaiaDr4ExperimentalProvider.capabilities.discovery_catalog_includes_n_points is False
+    assert "n_points is switched off" in GaiaDr4ExperimentalProvider.description
+
+
+def test_search_catalog_id_lookup(monkeypatch):
+    """A source_id runs the TAP lookup; nothing to search by gives an empty table without a query.
+
+    The cone search is tested in test_lc_providers_gaia_dr4_experimental_cone.py.
+    """
     calls = []
 
     def fake_tap(url, adql, *, dialect):
@@ -254,7 +267,8 @@ def test_search_catalog_id_only(monkeypatch):
 
     monkeypatch.setattr(provider_module, "run_tap_sync_query", fake_tap)
     provider = GaiaDr4ExperimentalProvider()
-    assert len(provider.search_catalog(ra_deg=1.0, dec_deg=2.0, radius_arcsec=5.0)) == 0
+    assert len(provider.search_catalog()) == 0
+    assert len(provider.search_catalog(ra_deg=1.0, dec_deg=2.0)) == 0
     assert calls == []
     catalog = provider.search_catalog(archive_id=f"Gaia DR4 {SOURCE_ID}")
     assert len(catalog) == 4

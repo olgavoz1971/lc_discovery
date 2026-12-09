@@ -93,6 +93,7 @@ class MissionLightcurveProvider(ABC):
         archive_id: str | None = None,
         time_start_mjd: float | None = None,
         time_end_mjd: float | None = None,
+        centre_epoch: float | None = None,
         **mission_options,
     ) -> Table:
         """Returns a standardised catalog table for the requested search.
@@ -107,6 +108,13 @@ class MissionLightcurveProvider(ABC):
                 unbounded below (include all data from the beginning).
             time_end_mjd (float, optional): Upper time limit in MJD; ``None`` is
                 unbounded above (include all data to the end).
+            centre_epoch (float, optional): Epoch of the cone centre, Julian
+                year (e.g. 2000.0 for a Simbad position). A plugin that
+                supports it moves the catalogue positions to that epoch before
+                applying the radius and ``distance_arcsec``; this makes the
+                query slower. ``None`` (default): no propagation. Plugins
+                that do not support it ignore it (their description says
+                which do).
             **mission_options: Mission-specific options.
 
         Returns:

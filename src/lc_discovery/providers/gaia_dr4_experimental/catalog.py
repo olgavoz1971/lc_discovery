@@ -48,6 +48,9 @@ def _catalog_rows(source_row, *, provider_id: str) -> list[dict[str, Any]]:
     dec_val = _row_value(source_row, "dec")
     if source_id is None or ra_val is None or dec_val is None:
         return []
+    # distance_arcsec: from the cone query (at J2017.5, or at the centre
+    # epoch when one was given); 0 for an id lookup.
+    distance = _row_value(source_row, "distance_arcsec")
     mean_mag = _row_value(source_row, "phot_g_mean_mag")
     object_class = _row_value(source_row, config.CLASSIFIER_CLASS_COLUMN)
 
@@ -60,7 +63,7 @@ def _catalog_rows(source_row, *, provider_id: str) -> list[dict[str, Any]]:
             payload["band"] = band_code
         payload.update({"ra_deg": float(ra_val), "dec_deg": float(dec_val)})
         row: dict[str, Any] = {
-            "distance_arcsec": 0.0,
+            "distance_arcsec": float(distance) if distance is not None else 0.0,
             "ra_deg": float(ra_val),
             "dec_deg": float(dec_val),
             "object_name": format_gaia_source_name(source_id),
@@ -102,3 +105,51 @@ def map_source_table_to_catalog(source_table: Table, *, provider_id: str) -> Tab
     if not rows:
         return empty_catalog_table(config.CATALOG_EXTRA_COLUMNS)
     return validate_catalog_table(Table(rows), extra_columns=config.CATALOG_EXTRA_COLUMNS)
+
+
+def merge_cone_details(
+    cone_table: Table,
+    *,
+    epoch_photometry_ids,
+    classifier_table: Table | None,
+    vari_summary_table: Table | None,
+) -> Table:
+    """Joins the per-id lookups onto the cone rows, as one source table.
+
+    Keeps the cone's order (nearest first) and only the sources with epoch
+    photometry. A source missing from the classifier or ``vari_summary``
+    lookup gets masked values there, as the LEFT JOINs of the id lookup give.
+
+    Args:
+        cone_table (astropy.table.Table): ``adql_gaia_source_cone`` rows.
+        epoch_photometry_ids (Iterable[int]): Ids with ``has_epoch_photometry``.
+        classifier_table (astropy.table.Table, optional): ``source_id`` and the class column.
+        vari_summary_table (astropy.table.Table, optional): ``source_id`` and
+            the count columns; ``None`` when n_points is switched off (no
+            count columns are added).
+
+    Returns:
+        astropy.table.Table: Source rows for ``map_source_table_to_catalog``.
+    """
+    keep_ids = {int(source_id) for source_id in epoch_photometry_ids}
+    keep = [int(source_id) in keep_ids for source_id in cone_table["source_id"]]
+    sources = Table(cone_table[np.asarray(keep, dtype=bool)], masked=True, copy=True)
+    ids = [int(source_id) for source_id in sources["source_id"]]
+
+    def add_columns(lookup: Table | None, columns, dtype) -> None:
+        by_id = {}
+        if lookup is not None:
+            for row in lookup:
+                by_id[int(row["source_id"])] = row
+        for column in columns:
+            values, mask = [], []
+            for source_id in ids:
+                value = _row_value(by_id[source_id], column) if source_id in by_id else None
+                values.append(value if value is not None else dtype())
+                mask.append(value is None)
+            sources[column] = np.ma.masked_array(np.asarray(values, dtype=dtype), mask=mask)
+
+    add_columns(classifier_table, [config.CLASSIFIER_CLASS_COLUMN], str)
+    if vari_summary_table is not None:
+        add_columns(vari_summary_table, list(config.N_POINTS_ESTIMATE_COLUMNS.values()), int)
+    return sources

@@ -1,4 +1,4 @@
-"""Experimental Gaia DR4 provider: id and name lookup, CCD-level epoch photometry.
+"""Experimental Gaia DR4 provider: id, name and cone lookup, CCD-level epoch photometry.
 
 See docs/providers/gaia_dr4_experimental.md. Independent of the production
 ``gaia_dr4`` provider; shares no code with it.
@@ -7,6 +7,7 @@ See docs/providers/gaia_dr4_experimental.md. Independent of the production
 from __future__ import annotations
 
 import logging
+import math
 
 import numpy as np
 from astropy.table import Table
@@ -16,7 +17,7 @@ from lc_discovery.catalog_schema import empty_catalog_table
 from lc_discovery.coverage import ALL_SKY_MOC, WAVEBAND_OPTICAL, MissionCoverage
 from lc_discovery.lc_key import decode_lc_key
 from lc_discovery.providers.gaia_dr4_experimental import config, datalink
-from lc_discovery.providers.gaia_dr4_experimental.catalog import map_source_table_to_catalog
+from lc_discovery.providers.gaia_dr4_experimental.catalog import map_source_table_to_catalog, merge_cone_details
 from lc_discovery.providers.gaia_dr4_experimental.fetch_metadata import flatten_ccd_product, issue_transit_band
 from lc_discovery.shared import gaia_dr3_source_id as dr3_ids
 from lc_discovery.shared.gaia_dr4_source_id import format_gaia_source_name, parse_gaia_source_id
@@ -24,6 +25,22 @@ from lc_discovery.simbad import SimbadResolveResult
 from lc_discovery.tap.client import run_tap_sync_query
 
 logger = logging.getLogger(__name__)
+
+if config.RETRIEVE_N_POINTS_ESTIMATE:
+    _N_POINTS_TEXT = (
+        "n_points is a rough estimate (at most the rows issued) from gaiadr4.vari_summary "
+        "num_selected_gccd (CCD), num_selected_g_fov / _bp / _rp (transit), "
+        "empty for sources not in vari_summary; that table has no index, so "
+        "the lookup takes about 10 to 20 s. "
+    )
+    _EMPTY_N_POINTS = ""
+else:
+    _N_POINTS_TEXT = (
+        "n_points is switched off (config.RETRIEVE_N_POINTS_ESTIMATE): its "
+        "only source, gaiadr4.vari_summary, has no index and takes about 10 "
+        "to 20 s. "
+    )
+    _EMPTY_N_POINTS = ", n_points"
 
 
 class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
@@ -47,7 +64,20 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
         "\"Gaia DR3 <digits>\", translated through gaiadr4.dr3_neighbourhood "
         "(probable matches only; of several, the smallest |magnitude_difference|).\n"
         "Name lookup: from Simbad's identifiers, a \"Gaia DR4 \" one if listed, "
-        "else the \"Gaia DR3 \" one, translated as above. No cone search.\n"
+        "else the \"Gaia DR3 \" one, translated as above.\n"
+        "Cone search: every source with epoch photometry in the cone, nearest "
+        "first, four rows each; none is picked. Positions are the catalogue's, "
+        "at epoch J2017.5. Optional centre_epoch (Julian year, default None): "
+        "the epoch of the cone centre (e.g. 2000.0 for a Simbad position). "
+        "With it, the Gaia positions are moved to that epoch on the server "
+        "(ivo_epoch_prop_pos) before the radius and distance_arcsec are "
+        "applied, so a high proper-motion star is found where the centre "
+        "catalogue put it; the search cone is first widened by "
+        "|centre_epoch - 2017.5| x 10.5\"/yr (184\" for 2000.0), which makes the "
+        "query SLOWER. centre_epoch must lie in 1900 to 2100. None: no "
+        "propagation, distance at J2017.5. The cone takes up to 100 Gaia "
+        "sources (with or without epoch photometry), then reads the epoch "
+        "photometry flags and the class by id.\n"
         "Calibration: filter, Jy zero point and magnitude system from each "
         "downloaded file's own PhotCal. Each light curve adds the official "
         "DR4 zero point for electron/s fluxes (passbands v3.5: G 25.6273, BP "
@@ -57,15 +87,14 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
         "(BP), + 0 (RP); the issued file says so - see "
         "docs/providers/gaia_dr4_experimental/gaia_dr4_photometric_calibration.md.\n"
         "Reference: TO CONFIRM.\n"
-        "Search row columns: distance_arcsec (0), ra_deg, dec_deg, object_name, "
+        "Search row columns: distance_arcsec (0 for an id or name lookup; "
+        "in a cone, at J2017.5 or at centre_epoch), ra_deg and dec_deg (J2017.5), object_name, "
         "filter_name (Gaia G, BP or RP), lc_key, survey, provider_note and "
         "Sampling are always filled; mag (mean G, on G rows only) and "
         "object_class when the archive has them. Empty: filter_identifier "
-        "(known only from the file), t_min, t_max, period, epoch. n_points is a "
-        "rough estimate (at most the rows issued) from gaiadr4.vari_summary "
-        "num_selected_gccd (CCD), num_selected_g_fov / _bp / _rp (transit), "
-        "empty for sources not in vari_summary. "
-        "Four rows per source: Sampling CCD (Gaia G), and Sampling transit "
+        f"(known only from the file), t_min, t_max, period, epoch{_EMPTY_N_POINTS}. "
+        + _N_POINTS_TEXT
+        + "Four rows per source: Sampling CCD (Gaia G), and Sampling transit "
         "for Gaia G, BP and RP. Each band downloads the whole three-band file "
         "again (no cache)."
     )
@@ -80,7 +109,7 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
         waveband=WAVEBAND_OPTICAL,
     )
     capabilities = MissionCapabilities(
-        supports_cone_search=False,
+        supports_cone_search=True,
         supports_name_resolve=True,
         supports_id_lookup=True,
         supports_force_refresh=False,
@@ -88,10 +117,19 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
         provides_catalog_epoch_period=False,
         supports_discovery_time_filter=False,
         discovery_catalog_includes_object_class=True,
-        discovery_catalog_includes_n_points=True,
+        discovery_catalog_includes_n_points=config.RETRIEVE_N_POINTS_ESTIMATE,
         catalog_extra_columns=config.CATALOG_EXTRA_COLUMNS,
     )
     is_mock = False
+
+    def discovery_cone_limit_entity_label(self) -> str:
+        """Says what the cone ``TOP`` limit counts.
+
+        Returns:
+            str: ``Gaia DR4 sources`` (``gaia_source`` rows, before the epoch
+            photometry check).
+        """
+        return "Gaia DR4 sources"
 
     def resolve_target_name(self, name: str) -> MissionArchiveMatch | None:
         """Parses a Gaia DR4 ``source_id``, or a prefixed Gaia DR3 one, from the caller's text.
@@ -141,23 +179,33 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
         archive_id: str | None = None,
         time_start_mjd: float | None = None,
         time_end_mjd: float | None = None,
+        centre_epoch: float | None = None,
         **mission_options,
     ) -> Table:
-        """Looks up one Gaia DR4 source by DR4 ``source_id`` or by ``Gaia DR3 <id>``.
+        """Looks up Gaia DR4 sources by id (DR4, or ``Gaia DR3 <id>``) or by cone.
+
+        An id or name, when given, wins over the cone.
 
         Args:
-            ra_deg (float, optional): Ignored; no cone search.
-            dec_deg (float, optional): Ignored; no cone search.
-            radius_arcsec (float, optional): Ignored; no cone search.
+            ra_deg (float, optional): Cone centre right ascension in degrees.
+            dec_deg (float, optional): Cone centre declination in degrees.
+            radius_arcsec (float, optional): Cone radius in arcseconds.
             object_name (str, optional): Gaia DR4 ``source_id`` text, or ``Gaia DR3 <id>``.
             archive_id (str, optional): Gaia DR4 ``source_id``, or ``Gaia DR3 <id>``.
             time_start_mjd (float, optional): Ignored.
             time_end_mjd (float, optional): Ignored.
+            centre_epoch (float, optional): Epoch of the cone centre, Julian
+                year. ``None`` (default): no propagation, distances at J2017.5.
+                Given: positions are propagated to it; the query is slower.
             **mission_options: Unused.
 
         Returns:
-            astropy.table.Table: Catalogue rows (empty when no id is given, a DR3
-            id has no probable DR4 match, or the source has no epoch photometry).
+            astropy.table.Table: Catalogue rows (empty when nothing is found,
+            a DR3 id has no probable DR4 match, or no source has epoch
+            photometry).
+
+        Raises:
+            ValueError: Invalid cone arguments or ``centre_epoch``.
         """
         source_id = None
         for candidate in (archive_id, object_name):
@@ -171,6 +219,10 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
             if source_id is not None:
                 break
         if source_id is None:
+            if ra_deg is not None and dec_deg is not None and radius_arcsec is not None:
+                return self._cone_search(
+                    ra_deg=ra_deg, dec_deg=dec_deg, radius_arcsec=radius_arcsec, centre_epoch=centre_epoch
+                )
             return empty_catalog_table(config.CATALOG_EXTRA_COLUMNS)
 
         adql = config.adql_gaia_source_by_id(source_id)
@@ -232,6 +284,73 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
             dec_deg=dec_deg,
         )
 
+    def _cone_search(
+        self,
+        *,
+        ra_deg: float,
+        dec_deg: float,
+        radius_arcsec: float,
+        centre_epoch: float | None,
+    ) -> Table:
+        """Lists every source with epoch photometry in the cone, nearest first.
+
+        Four queries (config.py): the cone on ``gaia_source``, then by id the
+        epoch photometry flags, the class and, with
+        ``config.RETRIEVE_N_POINTS_ESTIMATE``, the ``vari_summary`` counts.
+
+        Args:
+            ra_deg (float): Cone centre right ascension in degrees.
+            dec_deg (float): Cone centre declination in degrees.
+            radius_arcsec (float): Cone radius in arcseconds.
+            centre_epoch (float, optional): Epoch of the centre, Julian year.
+
+        Returns:
+            astropy.table.Table: Catalogue rows, four per source.
+
+        Raises:
+            ValueError: Invalid cone arguments or ``centre_epoch``.
+        """
+        ra, dec, radius = self._require_cone_search(ra_deg=ra_deg, dec_deg=dec_deg, radius_arcsec=radius_arcsec)
+        epoch = _centre_epoch(centre_epoch, self.display_name)
+        adql = config.adql_gaia_source_cone(
+            ra_deg=ra,
+            dec_deg=dec,
+            radius_arcsec=radius,
+            centre_epoch=epoch,
+            row_limit=self.max_discovery_catalog_rows(),
+        )
+        cone_table = run_tap_sync_query(config.TAP_URL, adql, dialect=config.TAP_QUERY_DIALECT)
+        logger.info(
+            "%s cone ra=%s dec=%s radius=%s\" centre_epoch=%s: %s Gaia sources",
+            self.display_name, ra, dec, radius, epoch, len(cone_table),
+        )
+        if len(cone_table) == 0:
+            return empty_catalog_table(config.CATALOG_EXTRA_COLUMNS)
+
+        cone_ids = [int(source_id) for source_id in cone_table["source_id"]]
+        flags = run_tap_sync_query(
+            config.TAP_URL, config.adql_epoch_photometry_flags(cone_ids), dialect=config.TAP_QUERY_DIALECT
+        )
+        epoch_ids = [int(source_id) for source_id in flags["source_id"]]
+        logger.info("%s %s of %s cone sources have epoch photometry", self.display_name, len(epoch_ids), len(cone_ids))
+        if not epoch_ids:
+            catalog = empty_catalog_table(config.CATALOG_EXTRA_COLUMNS)
+            return self.annotate_discovery_truncation(catalog, cone_query_row_count=len(cone_table))
+
+        classes = run_tap_sync_query(
+            config.TAP_URL, config.adql_classifier_of_sources(epoch_ids), dialect=config.TAP_QUERY_DIALECT
+        )
+        counts = None
+        if config.RETRIEVE_N_POINTS_ESTIMATE:
+            counts = run_tap_sync_query(
+                config.TAP_URL, config.adql_vari_summary_of_sources(epoch_ids), dialect=config.TAP_QUERY_DIALECT
+            )
+        sources = merge_cone_details(
+            cone_table, epoch_photometry_ids=epoch_ids, classifier_table=classes, vari_summary_table=counts
+        )
+        catalog = map_source_table_to_catalog(sources, provider_id=self.mission_id)
+        return self.finalize_discovery_catalog(catalog, cone_query_row_count=len(cone_table))
+
     def _dr4_source_id_of_dr3(self, dr3_source_id: int) -> int | None:
         """Returns the Gaia DR4 source that probably is this Gaia DR3 source.
 
@@ -275,6 +394,33 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
             chosen["magnitude_difference"],
         )
         return source_id
+
+
+def _centre_epoch(value, display_name: str) -> float | None:
+    """Validates ``centre_epoch``.
+
+    Args:
+        value: ``None``, or the epoch of the cone centre as a Julian year.
+        display_name (str): Provider name for the error message.
+
+    Returns:
+        float or None: The epoch, or ``None`` (no propagation).
+
+    Raises:
+        ValueError: When the value is not a finite number.
+    """
+    if value is None:
+        return None
+    try:
+        epoch = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{display_name}: centre_epoch must be a Julian year (e.g. 2000.0), got {value!r}.") from exc
+    if not math.isfinite(epoch) or not config.CENTRE_EPOCH_MIN <= epoch <= config.CENTRE_EPOCH_MAX:
+        raise ValueError(
+            f"{display_name}: centre_epoch must be a Julian year from {config.CENTRE_EPOCH_MIN:g} "
+            f"to {config.CENTRE_EPOCH_MAX:g}, got {value!r}."
+        )
+    return epoch
 
 
 def _parse_prefixed_dr4(text: str | None) -> int | None:

@@ -18,7 +18,9 @@ def search(mission_id: str, **kwargs) -> Table:
     Args:
         mission_id (str): Registered mission slug.
         **kwargs: Arguments of that mission's catalogue search (position,
-            name, archive id, radius, time bounds).
+            name, archive id, radius, time bounds, and the optional
+            ``centre_epoch`` of the cone centre, see
+            ``MissionLightcurveProvider.search_catalog``).
 
     Returns:
         astropy.table.Table: Catalogue rows. Each row carries an opaque

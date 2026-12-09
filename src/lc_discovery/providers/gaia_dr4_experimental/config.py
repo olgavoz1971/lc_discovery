@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from lc_discovery.catalog_schema import CatalogExtraColumn
+from lc_discovery.tap.adql import adql_top_limit_clause
 from lc_discovery.tap.dialect import TapQueryDialect
 
 PROVIDER_ID = "gaia_dr4_experimental"
@@ -29,6 +30,35 @@ CLASSIFIER_CLASS_COLUMN = "classifier_best_class_name"
 # an unrestricted join gives one catalogue row per classifier. 'Ovr' is used
 # (developer's choice).
 CLASSIFIER_NAME = "Ovr"
+
+# Cone search. Catalogue positions (ra, dec) are at ref_epoch J2017.5
+# (gaiadr4.gaia_source, checked 2026-12-09 on 4472832822427129472, Barnard's
+# star: ref_epoch = 2017.5). With a centre_epoch the positions are moved to
+# that epoch on the server by the archive UDF
+#   ivo_epoch_prop_pos(ra, dec, parallax, pmra, pmdec, radial_velocity,
+#                      ref_epoch, target_epoch) -> POINT (degrees).
+# The capabilities document (https://gea.esac.esa.int/tap-server/tap/capabilities)
+# lists the UDF without parameters; the argument order was found by test
+# (2026-12-09): Barnard's star to 2000.0 gives (269.45207319795094,
+# 4.693410547756163), and its distance from that point drops from 181.72" to
+# 0.0018". With NULL proper motion or parallax the UDF returns the position
+# unchanged (seen on 4472832135230718592).
+#
+# The spatial index covers the stored ra, dec only, so the query first takes
+# an indexed cone widened by the most a star can move between the two
+# epochs, then keeps the sources whose propagated position lies within the
+# radius. PM_MAX: Barnard's star has the largest known proper motion; its DR4
+# total is 10.395 "/yr (pmra -801.657, pmdec 10364.292 mas/yr); the limit is
+# rounded up (agreed). The margin is |centre_epoch - 2017.5| * PM_MAX:
+# 184" for J2000.0. The propagation makes the query slower (Barnard test,
+# r = 10", 2026-12-09: 3.7 s).
+GAIA_DR4_REF_EPOCH = 2017.5
+CONE_PROPAGATION_PM_MAX_ARCSEC_PER_YEAR = 10.5
+# Accepted centre_epoch range, Julian years (agreed 2026-12-09). The margin
+# grows with the epoch gap: 1233.75" (0.34 deg) at 1900. Propagation is
+# linear, so far-off epochs would also be physically poor.
+CENTRE_EPOCH_MIN = 1900.0
+CENTRE_EPOCH_MAX = 2100.0
 
 # Gaia DR3 -> DR4 cross-match. Columns per tap_schema.columns (2026-12-07):
 # source_id (DR4), dr3_source_id, angular_distance (mas), magnitude_difference
@@ -160,6 +190,14 @@ TRANSIT_BAND_CODES = ("G", "BP", "RP")
 # A rough count is better than none. Sources without a vari_summary row
 # (e.g. 4295806720, which has epoch photometry) get no n_points. No other
 # column is added to the catalogue for this.
+#
+# Hard-coded switch: read the n_points estimate at all? Currently False (agreed
+# 2026-12-09): gaiadr4.vari_summary has no indexed column (TAP_SCHEMA: all 132
+# columns indexed = 0, checked 2026-12-09), so every lookup scans the table:
+# 16 to 22 s for 100 ids, about 9 s for one id joined in the id lookup.
+# False: n_points stays empty and vari_summary is not queried. True: the id
+# lookup joins it and the cone search reads it by id.
+RETRIEVE_N_POINTS_ESTIMATE = False
 VARI_SUMMARY_TABLE = "gaiadr4.vari_summary"
 N_POINTS_ESTIMATE_COLUMNS = {
     (SAMPLING_CCD, "G"): "num_selected_gccd",
@@ -179,32 +217,185 @@ PROVIDER_NOTE = (
 )
 
 
-def adql_gaia_source_by_id(source_id: int | str) -> str:
+def adql_gaia_source_by_id(source_id: int | str, *, with_n_points: bool | None = None) -> str:
     """Builds ADQL for direct ``gaia_source`` lookup by ``source_id``.
 
-    Also reads the ``Ovr`` class and the ``vari_summary`` counts used as the
-    rough ``n_points`` estimate (``N_POINTS_ESTIMATE_COLUMNS``); both are
-    LEFT JOINs, so a source missing from either table still gives a row.
+    Also reads the ``Ovr`` class and, when switched on, the ``vari_summary``
+    counts used as the rough ``n_points`` estimate
+    (``N_POINTS_ESTIMATE_COLUMNS``); both are LEFT JOINs, so a source missing
+    from either table still gives a row.
 
     Args:
         source_id (int or str): Gaia DR4 source identifier.
+        with_n_points (bool, optional): Join ``vari_summary``; ``None`` takes
+            ``RETRIEVE_N_POINTS_ESTIMATE``.
 
     Returns:
         str: Complete ADQL query string.
     """
     sid = int(source_id)
+    if with_n_points is None:
+        with_n_points = RETRIEVE_N_POINTS_ESTIMATE
+    counts = (
+        "".join(f", vs.{column}" for column in N_POINTS_ESTIMATE_COLUMNS.values()) if with_n_points else ""
+    )
+    counts_join = (
+        f"LEFT JOIN {VARI_SUMMARY_TABLE} AS vs ON gs.source_id = vs.source_id " if with_n_points else ""
+    )
     return (
         "SELECT gs.source_id, gs.ra, gs.dec, gs.phot_g_mean_mag, "
-        f"vcr.{CLASSIFIER_CLASS_COLUMN}, "
-        + ", ".join(f"vs.{column}" for column in N_POINTS_ESTIMATE_COLUMNS.values())
-        + " "
+        f"vcr.{CLASSIFIER_CLASS_COLUMN}{counts} "
         f"FROM {GAIA_SOURCE_TABLE} AS gs "
         f"JOIN {ALL_SOURCE_FLAGS_TABLE} AS f ON gs.source_id = f.source_id "
         f"LEFT JOIN {VARI_CLASSIFIER_RESULT_TABLE} AS vcr ON gs.source_id = vcr.source_id "
         f"AND vcr.classifier_name = '{CLASSIFIER_NAME}' "
-        f"LEFT JOIN {VARI_SUMMARY_TABLE} AS vs ON gs.source_id = vs.source_id "
+        f"{counts_join}"
         f"WHERE gs.source_id = {sid} AND f.has_epoch_photometry = 'true'"
     )
+
+
+def cone_propagation_margin_arcsec(centre_epoch: float) -> float:
+    """Returns how far any star can move between J2017.5 and ``centre_epoch``.
+
+    Args:
+        centre_epoch (float): Epoch of the cone centre, Julian year.
+
+    Returns:
+        float: ``|centre_epoch - 2017.5| * PM_MAX`` in arcseconds.
+    """
+    return abs(float(centre_epoch) - GAIA_DR4_REF_EPOCH) * CONE_PROPAGATION_PM_MAX_ARCSEC_PER_YEAR
+
+
+def adql_gaia_source_cone(
+    *,
+    ra_deg: float,
+    dec_deg: float,
+    radius_arcsec: float,
+    centre_epoch: float | None = None,
+    row_limit: int | None = None,
+) -> str:
+    """Builds ADQL for a ``gaia_source`` cone search, nearest sources first.
+
+    Without ``centre_epoch``: one indexed cone on the catalogue positions
+    (J2017.5); ``distance_arcsec`` is measured at J2017.5.
+
+    With ``centre_epoch``: an indexed cone widened by
+    ``cone_propagation_margin_arcsec``, then only sources whose position
+    propagated to ``centre_epoch`` (``ivo_epoch_prop_pos``) lies within
+    ``radius_arcsec``; ``distance_arcsec`` is that propagated distance.
+
+    ``gaia_source`` only. Joining ``all_source_flags`` in the cone timed out
+    (HTTP 408 after about 62 s, also as an ``IN`` subquery), and the two
+    variability LEFT JOINs made a 10" cone take 41 s instead of 3 to 5 s
+    (2026-12-09, around Barnard's star). Flags, class and counts are read
+    afterwards by id (``adql_epoch_photometry_flags``,
+    ``adql_classifier_of_sources``, ``adql_vari_summary_of_sources``), so
+    ``row_limit`` counts ``gaia_source`` rows, with or without epoch photometry.
+
+    Args:
+        ra_deg (float): Cone centre right ascension in degrees.
+        dec_deg (float): Cone centre declination in degrees.
+        radius_arcsec (float): Cone radius in arcseconds.
+        centre_epoch (float, optional): Epoch of the centre, Julian year;
+            ``None`` means no propagation.
+        row_limit (int, optional): Maximum number of sources (``SELECT TOP``).
+
+    Returns:
+        str: Complete ADQL query string.
+    """
+    ra = float(ra_deg)
+    dec = float(dec_deg)
+    radius_deg = float(radius_arcsec) / 3600.0
+    centre = f"POINT({ra}, {dec})"
+    if centre_epoch is None:
+        position = "POINT(gs.ra, gs.dec)"
+        search_radius_deg = radius_deg
+    else:
+        position = (
+            "ivo_epoch_prop_pos(gs.ra, gs.dec, gs.parallax, gs.pmra, gs.pmdec, "
+            f"gs.radial_velocity, gs.ref_epoch, {float(centre_epoch)})"
+        )
+        search_radius_deg = (float(radius_arcsec) + cone_propagation_margin_arcsec(centre_epoch)) / 3600.0
+    where = f"1 = CONTAINS(POINT(gs.ra, gs.dec), CIRCLE({ra}, {dec}, {search_radius_deg}))"
+    if centre_epoch is not None:
+        where += f" AND DISTANCE({position}, {centre}) <= {radius_deg}"
+    return (
+        f"SELECT {adql_top_limit_clause(row_limit)}gs.source_id, gs.ra, gs.dec, gs.phot_g_mean_mag, "
+        f"DISTANCE({position}, {centre}) * 3600.0 AS distance_arcsec "
+        f"FROM {GAIA_SOURCE_TABLE} AS gs WHERE {where} ORDER BY distance_arcsec"
+    )
+
+
+def _id_list(source_ids) -> str:
+    """Formats source ids for an ADQL ``IN`` list.
+
+    Args:
+        source_ids (Iterable[int]): Gaia DR4 source identifiers.
+
+    Returns:
+        str: Comma-separated integers.
+
+    Raises:
+        ValueError: When no source id is given.
+    """
+    ids = ", ".join(str(int(source_id)) for source_id in source_ids)
+    if not ids:
+        raise ValueError("An ADQL id list needs at least one source_id.")
+    return ids
+
+
+def adql_epoch_photometry_flags(source_ids) -> str:
+    """Builds ADQL for the sources, of those given, that have epoch photometry.
+
+    ``all_source_flags.source_id`` is indexed (TAP_SCHEMA): 100 ids in 3.5 s
+    (2026-12-09).
+
+    Args:
+        source_ids (Iterable[int]): Gaia DR4 source identifiers (not empty).
+
+    Returns:
+        str: Complete ADQL query string.
+    """
+    return (
+        f"SELECT source_id FROM {ALL_SOURCE_FLAGS_TABLE} "
+        f"WHERE source_id IN ({_id_list(source_ids)}) AND has_epoch_photometry = 'true'"
+    )
+
+
+def adql_classifier_of_sources(source_ids) -> str:
+    """Builds ADQL for the ``Ovr`` class of the given sources.
+
+    ``vari_classifier_result.source_id`` is indexed (TAP_SCHEMA): 100 ids in
+    3.3 s (2026-12-09). Sources without a row have no class.
+
+    Args:
+        source_ids (Iterable[int]): Gaia DR4 source identifiers (not empty).
+
+    Returns:
+        str: Complete ADQL query string.
+    """
+    return (
+        f"SELECT source_id, {CLASSIFIER_CLASS_COLUMN} FROM {VARI_CLASSIFIER_RESULT_TABLE} "
+        f"WHERE source_id IN ({_id_list(source_ids)}) AND classifier_name = '{CLASSIFIER_NAME}'"
+    )
+
+
+def adql_vari_summary_of_sources(source_ids) -> str:
+    """Builds ADQL for the ``vari_summary`` counts (``n_points`` estimate) of the given sources.
+
+    ``vari_summary`` has no indexed column (TAP_SCHEMA ``indexed = 0``,
+    2026-12-09): 100 ids took 16 to 22 s. This is the slowest step of a cone
+    search; it runs only with ``RETRIEVE_N_POINTS_ESTIMATE``. Sources without
+    a row get no ``n_points``.
+
+    Args:
+        source_ids (Iterable[int]): Gaia DR4 source identifiers (not empty).
+
+    Returns:
+        str: Complete ADQL query string.
+    """
+    columns = ", ".join(N_POINTS_ESTIMATE_COLUMNS.values())
+    return f"SELECT source_id, {columns} FROM {VARI_SUMMARY_TABLE} WHERE source_id IN ({_id_list(source_ids)})"
 
 
 def adql_dr4_matches_of_dr3_source(dr3_source_id: int | str) -> str:
