@@ -1,17 +1,15 @@
-# Gaia DR4, experimental (`gaia_dr4_experimental`)
+# Gaia DR4 (ESAC) (`gaia_dr4_esac`)
 
-Expands [schema.md](../schema.md). A sandbox for trying ways to retrieve and
-shape Gaia DR4 epoch photometry, separate from the production
-[`gaia_dr4`](gaia_dr4.md) provider. It shares no code with `gaia_dr4`, so it
-can be changed or removed without affecting that provider. To remove it:
-delete `src/lc_discovery/providers/gaia_dr4_experimental/`, this note (and
-`docs/providers/gaia_dr4_experimental/`, after moving any finding still open),
-`tests/test_lc_providers_gaia_dr4_experimental.py`,
-`tests/test_lc_providers_gaia_dr4_experimental_cone.py`, and its two lines in
-`src/lc_discovery/registry.py`.
+Expands [schema.md](../schema.md). Gaia DR4 epoch photometry from the ESAC
+Gaia Archive (`gea.esac.esa.int`).
 
-Own data group (`data_group = mission_id`, rank 1): it serves a different
-product shape from `gaia_dr4`, so a host lists it separately.
+History: built as `gaia_dr4_experimental`, a sandbox beside the first
+`gaia_dr4` provider. On 2026-12-09 `gaia_dr4` was removed and this provider
+renamed `gaia_dr4_esac`. The open items of `gaia_dr4` are kept under "Open
+items" below. Catalogue rows (`lc_key`) made under either old id no longer
+load; search again.
+
+Data group `gaia_dr4_epoch_photometry` (rank 1), formerly `gaia_dr4`'s.
 
 ## 1. Discovery
 
@@ -305,7 +303,7 @@ bytes, `BINARY2`, 137 rows; also `source_id` 30343944744320, 118 rows):
 `volightcurve` (the reader hosts use) does not see these PhotCals: it matches a
 GROUP named exactly `photcal` (lower case) and links only the last `FIELDref`
 of a GROUP. These are open `volightcurve` issues, described with the other
-findings in [gaia_dr4_experimental/findings.md](gaia_dr4_experimental/findings.md).
+findings in [gaia_dr4_esac/findings.md](gaia_dr4_esac/findings.md).
 
 ## 4. What we change
 
@@ -434,7 +432,7 @@ for DR4"); arXiv:2612.02681 Sect. 2.1, footnote 2 ("preliminary value of
 ZP_G", 25.6237); arXiv:2612.06191 Sect. 7.1, Eq. (2) (the offsets);
 https://www.cosmos.esa.int/web/gaia/dr4-passbands (the offsets);
 arXiv:2612.05482 Sect. 2 (prints 25.6273). Quotes and the archive checks:
-[gaia_dr4_experimental/gaia_dr4_photometric_calibration.md](gaia_dr4_experimental/gaia_dr4_photometric_calibration.md).
+[gaia_dr4_esac/gaia_dr4_photometric_calibration.md](gaia_dr4_esac/gaia_dr4_photometric_calibration.md).
 
 The flux group uses the official value; the `mag` column stays the archive's
 (v3.4). **So converting `flux` with `photcal_flux` gives `mag` + 0.0036 (G),
@@ -447,7 +445,7 @@ with `GAIA_DR4_G_ZERO_POINT_MAG` (25.6273),
 `GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG` (25.6237) and the BP and RP pairs.
 (An earlier version of this provider read 25.6273 as a typo for 25.6237; that
 was wrong. The evidence it collected is kept in
-[gaia_dr4_experimental/gaia_dr4_zero_points_doubts.md](gaia_dr4_experimental/gaia_dr4_zero_points_doubts.md).)
+[gaia_dr4_esac/gaia_dr4_zero_points_doubts.md](gaia_dr4_esac/gaia_dr4_zero_points_doubts.md).)
 
 **Checks before issuing.** The PhotCal used must be for the band issued
 (`CCD`: the file's one GROUP must be `GAIA/GAIA4.G`).
@@ -481,7 +479,7 @@ does not call it when issuing.
 
 ## 5. Recipe: AA And by hand (TOPCAT and terminal)
 
-Reproduces, step by step, what the `gaia_dr4_experimental` plugin does with
+Reproduces, step by step, what the `gaia_dr4_esac` plugin does with
 the Gaia Archive's data. Example: V* AA And, Gaia
 DR3 1936512041221649536, whose Gaia DR4 `source_id` is the same number. All
 results below were obtained on 2026-12-08, unless a step gives another date.
@@ -759,7 +757,7 @@ plugin's function on the file from step 3. Use any Python environment with
 ```bash
 python - <<'EOF'
 from pathlib import Path
-from lc_discovery.providers.gaia_dr4_experimental.fetch_metadata import flatten_ccd_product
+from lc_discovery.providers.gaia_dr4_esac.fetch_metadata import flatten_ccd_product
 
 raw = Path("aa_and_ccd.xml").read_bytes()
 out = flatten_ccd_product(raw, source_id=1936512041221649536,
@@ -772,7 +770,7 @@ The coordinates are the `ra` and `dec` from step 2. With SM left out (the
 default, section 4) the output is byte-identical (352508 bytes, checked
 2026-12-08) to what the package
 issues for the `CCD` catalogue row: with
-`t = search("gaia_dr4_experimental", archive_id="1936512041221649536")`,
+`t = search("gaia_dr4_esac", archive_id="1936512041221649536")`,
 `fetch(t["lc_key"][t["sampling"] == "CCD"][0])` (the package returns the
 four rows in its own order, not the plugin's: on 2026-12-08 the BP row came
 first).
@@ -804,7 +802,7 @@ one band per call:
 ```bash
 python - <<'EOF'
 from pathlib import Path
-from lc_discovery.providers.gaia_dr4_experimental.fetch_metadata import issue_transit_band
+from lc_discovery.providers.gaia_dr4_esac.fetch_metadata import issue_transit_band
 
 raw = Path("aa_and_epoch.xml").read_bytes()
 for band in ("G", "BP", "RP"):
@@ -823,3 +821,31 @@ TOPCAT on `aa_and_transit_BP.vot`: `25.3373 - 2.5*log10(flux) - mag` is
 None (`supports_force_refresh=False`, `supports_cache_purge=False`). Every
 fetch downloads the archive file again; the three transit bands download
 the same `EPOCH_PHOTOMETRY` file three times.
+
+## Open items
+
+Carried over from the removed `gaia_dr4` provider's working notes
+(`docs/providers/gaia_dr4/todo.md`, last in commit `99e05c1`), plus this
+provider's own:
+
+1. **`crowded_field_epoch_photometry`** (third DR4 epoch-photometry
+   product, for dense fields: globular clusters, the Galactic bulge). Not
+   fetched, not inspected. Sources that exist only in
+   `gaiadr4.crowded_field_source` may not be found by this provider's
+   `gaia_source` id lookup or cone at all. To look at with a known
+   crowded-field source; then decide whether this provider takes it or a
+   separate one.
+2. **SM as a light curve of its own.** `gaia_dr4` planned two series from
+   the CCD product: a coarse one from SM (one point per transit) and a fine
+   one from AF (up to 9 per transit), never mixed. Here the `CCD` sampling
+   issues AF only, with SM mixable by `CCD_SAMPLING_INCLUDE_SM`; whether SM
+   may be mixed with AF is `TO RESEARCH` (section 4). An SM-only sampling is
+   not offered.
+3. **DataLink `links` route postponed.** The proper route, but the archive
+   answers it slowly (328 s for AA And, section 2). Postponed while the
+   servers are slow (agreed 2026-12-09); the plugin builds the data-server
+   URL directly.
+4. **Real-shape test fixtures.** The tests build synthetic files shaped
+   like the archive's; trimmed copies of real products are not stored.
+5. **Time coverage** is `TO CONFIRM` (`coverage.temporal = None`); the DR4
+   release papers may now give it.

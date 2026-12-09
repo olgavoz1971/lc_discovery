@@ -34,7 +34,7 @@ Do not call `get_provider`, `fetch_lightcurve`, `enrich_votable`, or `decode_lc_
 
 Search kinds: cone (`ra_deg`, `dec_deg`, `radius_arcsec`), name (`object_name`), archive id (`archive_id`), optional MJD window where `supports_discovery_time_filter` is true.
 
-Cone option `centre_epoch` (Julian year, default `None`): the epoch of the cone centre's coordinates. A mission whose `description` mentions `centre_epoch` (today `gaia_dr4_experimental`) then moves its catalogue positions to that epoch before applying the radius, so a high proper-motion star is still found (Barnard's star is 181" from its J2000.0 position at Gaia DR4's J2017.5). Other missions ignore it. **It makes the query slower**: the search cone is widened by up to about 10.5"/yr times the epoch difference, and every source in it is propagated. Leave it `None` unless the epoch is known and a nearby high proper-motion star matters; with a wide radius it is mostly a waste of time.
+Cone option `centre_epoch` (Julian year, default `None`): the epoch of the cone centre's coordinates. A mission whose `description` mentions `centre_epoch` (today `gaia_dr4_esac`) then moves its catalogue positions to that epoch before applying the radius, so a high proper-motion star is still found (Barnard's star is 181" from its J2000.0 position at Gaia DR4's J2017.5). Other missions ignore it. **It makes the query slower**: the search cone is widened by up to about 10.5"/yr times the epoch difference, and every source in it is propagated. Leave it `None` unless the epoch is known and a nearby high proper-motion star matters; with a wide radius it is mostly a waste of time.
 
 ## Finding an object (advice, not a fixed algorithm)
 

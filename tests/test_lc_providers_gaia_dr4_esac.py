@@ -1,4 +1,4 @@
-"""Tests for the experimental Gaia DR4 provider (CCD-level epoch photometry)."""
+"""Tests for the Gaia DR4 (ESAC) provider (CCD and transit epoch photometry)."""
 
 from __future__ import annotations
 
@@ -16,14 +16,14 @@ from volightcurve import VOLightCurve
 
 from lc_discovery.errors import ProviderUnavailableError
 from lc_discovery.lc_key import decode_lc_key, encode_lc_key
-from lc_discovery.providers.gaia_dr4_experimental import config, datalink
-from lc_discovery.providers.gaia_dr4_experimental import provider as provider_module
-from lc_discovery.providers.gaia_dr4_experimental.catalog import map_source_table_to_catalog
-from lc_discovery.providers.gaia_dr4_experimental.fetch_metadata import (
+from lc_discovery.providers.gaia_dr4_esac import config, datalink
+from lc_discovery.providers.gaia_dr4_esac import provider as provider_module
+from lc_discovery.providers.gaia_dr4_esac.catalog import map_source_table_to_catalog
+from lc_discovery.providers.gaia_dr4_esac.fetch_metadata import (
     flatten_ccd_product,
     issue_transit_band,
 )
-from lc_discovery.providers.gaia_dr4_experimental.provider import GaiaDr4ExperimentalProvider
+from lc_discovery.providers.gaia_dr4_esac.provider import GaiaDr4EsacProvider
 from lc_discovery.registry import get_provider, list_missions
 from lc_discovery.simbad import SimbadResolveResult
 
@@ -184,16 +184,16 @@ def _source_table() -> Table:
     )
 
 
-def test_registered_with_own_data_group_and_gaia_dr4_unchanged():
-    """The experimental provider is listed alone in its group; gaia_dr4 keeps its group."""
+def test_registered_in_the_gaia_dr4_group_and_old_ids_gone():
+    """Registered in the Gaia DR4 epoch-photometry group; gaia_dr4 and the old id are gone."""
     by_id = {item.mission_id: item for item in list_missions()}
-    experimental = by_id[config.PROVIDER_ID]
-    assert experimental.data_group == config.PROVIDER_ID
-    assert experimental.group_rank == 1
-    assert experimental.capabilities.supports_id_lookup is True
-    assert experimental.capabilities.supports_cone_search is True
-    assert experimental.capabilities.supports_name_resolve is True
-    assert by_id["gaia_dr4"].data_group == "gaia_dr4_epoch_photometry"
+    esac = by_id["gaia_dr4_esac"]
+    assert esac.data_group == "gaia_dr4_epoch_photometry"
+    assert esac.group_rank == 1
+    assert esac.capabilities.supports_id_lookup is True
+    assert esac.capabilities.supports_cone_search is True
+    assert esac.capabilities.supports_name_resolve is True
+    assert "gaia_dr4" not in by_id and "gaia_dr4_experimental" not in by_id
 
 
 def test_data_request_params_match_links_response_form():
@@ -250,14 +250,14 @@ def test_n_points_is_switched_off_by_default():
     adql = config.adql_gaia_source_by_id(SOURCE_ID)
     assert "vari_summary" not in adql and "num_selected" not in adql
     assert "LEFT JOIN gaiadr4.vari_classifier_result" in adql
-    assert GaiaDr4ExperimentalProvider.capabilities.discovery_catalog_includes_n_points is False
-    assert "n_points is switched off" in GaiaDr4ExperimentalProvider.description
+    assert GaiaDr4EsacProvider.capabilities.discovery_catalog_includes_n_points is False
+    assert "n_points is switched off" in GaiaDr4EsacProvider.description
 
 
 def test_search_catalog_id_lookup(monkeypatch):
     """A source_id runs the TAP lookup; nothing to search by gives an empty table without a query.
 
-    The cone search is tested in test_lc_providers_gaia_dr4_experimental_cone.py.
+    The cone search is tested in test_lc_providers_gaia_dr4_esac_cone.py.
     """
     calls = []
 
@@ -266,7 +266,7 @@ def test_search_catalog_id_lookup(monkeypatch):
         return _source_table()
 
     monkeypatch.setattr(provider_module, "run_tap_sync_query", fake_tap)
-    provider = GaiaDr4ExperimentalProvider()
+    provider = GaiaDr4EsacProvider()
     assert len(provider.search_catalog()) == 0
     assert len(provider.search_catalog(ra_deg=1.0, dec_deg=2.0)) == 0
     assert calls == []
@@ -292,7 +292,7 @@ def test_by_id_query_takes_one_classifier():
 
 
 def test_simbad_pick_prefers_dr4_then_dr3():
-    provider = GaiaDr4ExperimentalProvider()
+    provider = GaiaDr4EsacProvider()
     both = provider.pick_archive_id_from_simbad(_simbad(f"Gaia DR3 {DR3_ID}", f"Gaia DR4 {SOURCE_ID}"))
     assert (both.archive_id, both.match_kind) == (str(SOURCE_ID), "gaia_source_id")
     dr3 = provider.pick_archive_id_from_simbad(_simbad("HD 218915", f"Gaia DR3 {DR3_ID}"))
@@ -301,7 +301,7 @@ def test_simbad_pick_prefers_dr4_then_dr3():
 
 
 def test_resolve_target_name_bare_digits_are_dr4():
-    provider = GaiaDr4ExperimentalProvider()
+    provider = GaiaDr4EsacProvider()
     assert provider.resolve_target_name(str(DR3_ID)).archive_id == str(DR3_ID)
     assert provider.resolve_target_name(str(DR3_ID)).match_kind == "gaia_source_id"
     assert provider.resolve_target_name(f"Gaia DR3 {DR3_ID}").archive_id == f"Gaia DR3 {DR3_ID}"
@@ -329,7 +329,7 @@ def test_dr3_id_takes_probable_match_with_smallest_magnitude_difference(monkeypa
     )
     calls = []
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap(neighbours, calls))
-    catalog = GaiaDr4ExperimentalProvider().search_catalog(archive_id=f"Gaia DR3 {DR3_ID}")
+    catalog = GaiaDr4EsacProvider().search_catalog(archive_id=f"Gaia DR3 {DR3_ID}")
     assert len(catalog) == 4
     assert f"dr3_source_id = {DR3_ID}" in calls[0] and "probable_match = 'true'" in calls[0]
     assert "gs.source_id = 222" in calls[1]
@@ -339,7 +339,7 @@ def test_dr3_id_without_probable_match_gives_empty_table(monkeypatch):
     empty = Table({"source_id": [], "dr3_source_id": [], "angular_distance": [], "magnitude_difference": []})
     calls = []
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap(empty, calls))
-    assert len(GaiaDr4ExperimentalProvider().search_catalog(archive_id=f"Gaia DR3 {DR3_ID}")) == 0
+    assert len(GaiaDr4EsacProvider().search_catalog(archive_id=f"Gaia DR3 {DR3_ID}")) == 0
     assert len(calls) == 1
 
 
@@ -620,7 +620,7 @@ def test_fetch_lightcurve_dispatches_on_sampling(monkeypatch):
         return _ccd_votable()
 
     monkeypatch.setattr(datalink, "fetch_product_bytes", fake_fetch)
-    provider = GaiaDr4ExperimentalProvider()
+    provider = GaiaDr4EsacProvider()
 
     def key(sampling, **extra):
         return encode_lc_key(config.PROVIDER_ID, {"source_id": str(SOURCE_ID), "sampling": sampling, **extra})
@@ -648,5 +648,5 @@ def test_server_error_is_provider_unavailable(monkeypatch):
         datalink.fetch_product_bytes(SOURCE_ID, "EPOCH_PHOTOMETRY")
 
 
-def test_get_provider_returns_experimental():
-    assert isinstance(get_provider(config.PROVIDER_ID), GaiaDr4ExperimentalProvider)
+def test_get_provider_returns_esac():
+    assert isinstance(get_provider(config.PROVIDER_ID), GaiaDr4EsacProvider)

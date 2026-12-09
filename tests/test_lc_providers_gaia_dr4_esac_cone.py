@@ -1,4 +1,4 @@
-"""Cone search of the experimental Gaia DR4 provider, with and without ``centre_epoch``.
+"""Cone search of the Gaia DR4 (ESAC) provider, with and without ``centre_epoch``.
 
 The TAP answers are recorded from the Gaia Archive (2026-12-09), around
 Barnard's star at its J2000.0 position (269.452073, 4.693411), radius 10":
@@ -20,9 +20,9 @@ from astropy.table import Table
 
 from lc_discovery.api import search
 from lc_discovery.lc_key import decode_lc_key
-from lc_discovery.providers.gaia_dr4_experimental import config
-from lc_discovery.providers.gaia_dr4_experimental import provider as provider_module
-from lc_discovery.providers.gaia_dr4_experimental.provider import GaiaDr4ExperimentalProvider
+from lc_discovery.providers.gaia_dr4_esac import config
+from lc_discovery.providers.gaia_dr4_esac import provider as provider_module
+from lc_discovery.providers.gaia_dr4_esac.provider import GaiaDr4EsacProvider
 from lc_discovery.registry import get_provider, list_missions
 
 CENTRE = {"ra_deg": 269.452073, "dec_deg": 4.693411, "radius_arcsec": 10.0}
@@ -103,7 +103,7 @@ def test_cone_search_lists_every_source_nearest_first_four_rows_each(monkeypatch
     calls = []
     monkeypatch.setattr(config, "RETRIEVE_N_POINTS_ESTIMATE", True)
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap(calls, cone=_cone_table()))
-    catalog = GaiaDr4ExperimentalProvider().search_catalog(**CENTRE, centre_epoch=2000.0)
+    catalog = GaiaDr4EsacProvider().search_catalog(**CENTRE, centre_epoch=2000.0)
 
     assert len(calls) == 4
     assert "ivo_epoch_prop_pos" in calls[0] and "2000.0)" in calls[0]
@@ -134,7 +134,7 @@ def test_cone_search_skips_vari_summary_by_default(monkeypatch):
     """n_points switched off: three queries, class still merged, n_points empty."""
     calls = []
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap(calls, cone=_cone_table()))
-    catalog = GaiaDr4ExperimentalProvider().search_catalog(**CENTRE, centre_epoch=2000.0)
+    catalog = GaiaDr4EsacProvider().search_catalog(**CENTRE, centre_epoch=2000.0)
     assert len(calls) == 3
     assert not any(config.VARI_SUMMARY_TABLE in adql for adql in calls)
     assert len(catalog) == 8
@@ -147,7 +147,7 @@ def test_cone_search_without_epoch_sends_no_propagation(monkeypatch):
     cone = _cone_table()[1:]
     cone["distance_arcsec"] = [9.33673579694987]
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap(calls, cone=cone, epoch_ids=(NEIGHBOUR,)))
-    catalog = GaiaDr4ExperimentalProvider().search_catalog(**CENTRE)
+    catalog = GaiaDr4EsacProvider().search_catalog(**CENTRE)
     assert "ivo_epoch_prop_pos" not in calls[0]
     assert list(catalog["distance_arcsec"]) == [9.33673579694987] * 4
 
@@ -156,7 +156,7 @@ def test_cone_search_drops_sources_without_epoch_photometry(monkeypatch):
     calls = []
     monkeypatch.setattr(config, "RETRIEVE_N_POINTS_ESTIMATE", True)
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap(calls, cone=_cone_table(), epoch_ids=(NEIGHBOUR,)))
-    catalog = GaiaDr4ExperimentalProvider().search_catalog(**CENTRE, centre_epoch=2000.0)
+    catalog = GaiaDr4EsacProvider().search_catalog(**CENTRE, centre_epoch=2000.0)
     assert set(catalog["object_name"]) == {f"Gaia DR4 {NEIGHBOUR}"}
     assert f"IN ({NEIGHBOUR})" in calls[2] and f"IN ({NEIGHBOUR})" in calls[3]
 
@@ -164,22 +164,22 @@ def test_cone_search_drops_sources_without_epoch_photometry(monkeypatch):
 def test_cone_search_stops_when_nothing_has_epoch_photometry(monkeypatch):
     calls = []
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap(calls, cone=_cone_table(), epoch_ids=()))
-    assert len(GaiaDr4ExperimentalProvider().search_catalog(**CENTRE)) == 0
+    assert len(GaiaDr4EsacProvider().search_catalog(**CENTRE)) == 0
     assert len(calls) == 2
 
 
 def test_empty_cone_makes_one_query(monkeypatch):
     calls = []
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap(calls, cone=_cone_table()[:0]))
-    assert len(GaiaDr4ExperimentalProvider().search_catalog(**CENTRE)) == 0
+    assert len(GaiaDr4EsacProvider().search_catalog(**CENTRE)) == 0
     assert len(calls) == 1
 
 
 def test_full_cone_is_marked_possibly_truncated(monkeypatch):
     calls = []
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap(calls, cone=_cone_table()))
-    monkeypatch.setattr(GaiaDr4ExperimentalProvider, "max_discovery_catalog_rows", lambda self: 2)
-    catalog = GaiaDr4ExperimentalProvider().search_catalog(**CENTRE)
+    monkeypatch.setattr(GaiaDr4EsacProvider, "max_discovery_catalog_rows", lambda self: 2)
+    catalog = GaiaDr4EsacProvider().search_catalog(**CENTRE)
     assert "TOP 2 " in calls[0]
     detail = " ".join(str(value) for value in catalog.meta.values())
     assert "2 Gaia DR4 sources" in detail
@@ -188,7 +188,7 @@ def test_full_cone_is_marked_possibly_truncated(monkeypatch):
 def test_id_wins_over_cone(monkeypatch):
     calls = []
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap(calls, cone=_cone_table()))
-    GaiaDr4ExperimentalProvider().search_catalog(**CENTRE, archive_id=str(NEIGHBOUR))
+    GaiaDr4EsacProvider().search_catalog(**CENTRE, archive_id=str(NEIGHBOUR))
     assert len(calls) == 1 and f"gs.source_id = {NEIGHBOUR}" in calls[0]
 
 
@@ -196,14 +196,14 @@ def test_id_wins_over_cone(monkeypatch):
 def test_invalid_centre_epoch_is_refused(bad, monkeypatch):
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap([], cone=_cone_table()))
     with pytest.raises(ValueError, match="centre_epoch"):
-        GaiaDr4ExperimentalProvider().search_catalog(**CENTRE, centre_epoch=bad)
+        GaiaDr4EsacProvider().search_catalog(**CENTRE, centre_epoch=bad)
 
 
 @pytest.mark.parametrize("edge", [1900, 2100.0, "2000.0"])
 def test_centre_epoch_range_edges_are_accepted(edge, monkeypatch):
     calls = []
     monkeypatch.setattr(provider_module, "run_tap_sync_query", _fake_tap(calls, cone=_cone_table()))
-    GaiaDr4ExperimentalProvider().search_catalog(**CENTRE, centre_epoch=edge)
+    GaiaDr4EsacProvider().search_catalog(**CENTRE, centre_epoch=edge)
     assert f"gs.ref_epoch, {float(edge)})" in calls[0]
 
 
@@ -217,7 +217,7 @@ def test_every_plugin_accepts_centre_epoch():
 
 
 def test_description_warns_that_centre_epoch_is_slower():
-    description = GaiaDr4ExperimentalProvider.description
+    description = GaiaDr4EsacProvider.description
     assert "centre_epoch" in description and "SLOWER" in description
     assert "No cone search" not in description
 

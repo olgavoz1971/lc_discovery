@@ -9,7 +9,7 @@ from astropy.table import Table
 
 from lc_discovery.catalog_schema import empty_catalog_table, validate_catalog_table
 from lc_discovery.lc_key import encode_lc_key
-from lc_discovery.providers.gaia_dr4_experimental import config
+from lc_discovery.providers.gaia_dr4_esac import config
 from lc_discovery.shared.gaia_dr4_source_id import format_gaia_source_name
 
 

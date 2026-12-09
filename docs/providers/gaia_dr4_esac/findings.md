@@ -1,6 +1,7 @@
-# Gaia DR4: findings from the experimental provider (2026-12-07)
+# Gaia DR4: findings from building this provider (2026-12-07)
 
-Findings from building [`gaia_dr4_experimental`](../gaia_dr4_experimental.md)
+Findings from building [`gaia_dr4_esac`](../gaia_dr4_esac.md) (then named
+`gaia_dr4_experimental`)
 against the live Gaia Archive and real downloaded products. Sources used:
 `source_id` 4295806720 (DataLink `links` response, live fetch) and
 30343944744320 (downloaded `EPOCH_PHOTOMETRY_CCD` product, 118 transits).
@@ -41,11 +42,11 @@ so the GROUP is skipped. `VOLightCurve(..., strict=True)` reads the
 `photdms`**, although the product carries a complete calibration
 (`GAIA/GAIA4.G`, 3328.164 Jy, Vega, 6395 Å).
 
-**Effect:** any Gaia DR4 product passed through unchanged (the production
-`gaia_dr4` provider) reaches the
+**Effect:** any Gaia DR4 product passed through unchanged (as the former
+`gaia_dr4` provider did) reaches the
 host app with no calibration. The FoV-level `epoch_photometry` product very
-likely has the same GROUP form (`docs/providers/gaia_dr4.md` section 3 reads
-its values from `PHOTCAL` GROUPs); not re-checked, because the data server
+likely has the same GROUP form (the former `gaia_dr4` notes read its values
+from `PHOTCAL` GROUPs); not re-checked, because the data server
 currently answers HTTP 500 for that product (section 4).
 
 **Suggested fix:** recognise a PhotCal GROUP case-insensitively, by `name`
@@ -91,7 +92,7 @@ the archive lists (time, SNR) is a separate decision for `volightcurve`.
 `write_vo_lightcurve(..., binary=True)` (the default) fails with astropy
 `W31: NaN given in an integral field without a specified null value` when a
 column is an integer `MaskedColumn` with masked entries (here `af_position`,
-masked on SM rows). `binary=False` (TABLEDATA) works, and the experimental
+masked on SM rows). `binary=False` (TABLEDATA) works, and this
 provider uses it. The writer could set a null value for masked integer
 columns. Lower priority; a workaround exists.
 
@@ -116,16 +117,11 @@ columns. Lower priority; a workaround exists.
 - At the time of testing the TAP service (`tap-server/tap/sync`) also answered
   HTTP 503 for a while.
 
-## 5. Production `gaia_dr4` provider: likely broken product picker
+## 5. The former `gaia_dr4` provider's product picker
 
-`datalink.pick_epoch_photometry_access_url` looks for `"epoch_photometry"`
-(underscore) in `description`, `semantics` and `content_type`. In the live
-`links` response, `description` reads `Epoch photometry, source ...` /
-`Epoch photometry CCDs, source ...` (space), `semantics` is `#this`, and
-`content_type` is `application/x-votable+xml`. The underscored name appears
-only inside `access_url`, which is not searched. Expected result: "no
-epoch-photometry product advertised". Not changed; not yet confirmed by
-running the provider.
+Found likely broken (it searched `links` texts for `"epoch_photometry"`,
+which the live response writes with a space). Moot: `gaia_dr4` was removed
+on 2026-12-09.
 
 ## 6. The `EPOCH_PHOTOMETRY_CCD` product
 

@@ -13,7 +13,7 @@ them.
 > Details: [gaia_dr4_photometric_calibration.md](gaia_dr4_photometric_calibration.md).
 > The archive measurements below stay valid; the explanations in section 7
 > and the choice in section 9 are superseded. What the provider does now:
-> [../gaia_dr4_experimental.md](../gaia_dr4_experimental.md), section 4.
+> [../gaia_dr4_esac.md](../gaia_dr4_esac.md), section 4.
 
 ## Summary
 
@@ -207,9 +207,9 @@ In `tap_schema.columns`, `gaiadr4.sso_observation.g_flux` has UCD
 description is "Average calibrated G flux for the transit". `bp_flux` and
 `rp_flux` have `phot.flux;...`. Likely a metadata error.
 
-## 9. What `gaia_dr4_experimental` does
+## 9. What `gaia_dr4_esac` does
 
 It adopts explanation 1: G0 = 25.6237 mag for a flux of 1 electron/s, and
 checks that this reproduces every downloaded product's own magnitudes
 (within 1e-4 mag) before issuing a light curve. See
-[../gaia_dr4_experimental.md](../gaia_dr4_experimental.md), section 4.
+[../gaia_dr4_esac.md](../gaia_dr4_esac.md), section 4.

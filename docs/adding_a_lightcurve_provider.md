@@ -294,7 +294,7 @@ while it is being developed and debugged, and MUST keep that check as a test:
   check, not a runtime step.
 
 Example: `test_issued_files_have_usable_calibration_in_a_fresh_process` in
-`tests/test_lc_providers_gaia_dr4_experimental.py`.
+`tests/test_lc_providers_gaia_dr4_esac.py`.
 
 ---
 

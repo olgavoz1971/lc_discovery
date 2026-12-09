@@ -1,7 +1,6 @@
-"""Experimental Gaia DR4 provider: id, name and cone lookup, CCD-level epoch photometry.
+"""Gaia DR4 provider (ESAC Gaia Archive): id, name and cone lookup; CCD and transit epoch photometry.
 
-See docs/providers/gaia_dr4_experimental.md. Independent of the production
-``gaia_dr4`` provider; shares no code with it.
+See docs/providers/gaia_dr4_esac.md.
 """
 
 from __future__ import annotations
@@ -16,9 +15,9 @@ from lc_discovery.base import MissionArchiveMatch, MissionCapabilities, MissionL
 from lc_discovery.catalog_schema import empty_catalog_table
 from lc_discovery.coverage import ALL_SKY_MOC, WAVEBAND_OPTICAL, MissionCoverage
 from lc_discovery.lc_key import decode_lc_key
-from lc_discovery.providers.gaia_dr4_experimental import config, datalink
-from lc_discovery.providers.gaia_dr4_experimental.catalog import map_source_table_to_catalog, merge_cone_details
-from lc_discovery.providers.gaia_dr4_experimental.fetch_metadata import flatten_ccd_product, issue_transit_band
+from lc_discovery.providers.gaia_dr4_esac import config, datalink
+from lc_discovery.providers.gaia_dr4_esac.catalog import map_source_table_to_catalog, merge_cone_details
+from lc_discovery.providers.gaia_dr4_esac.fetch_metadata import flatten_ccd_product, issue_transit_band
 from lc_discovery.shared import gaia_dr3_source_id as dr3_ids
 from lc_discovery.shared.gaia_dr4_source_id import format_gaia_source_name, parse_gaia_source_id
 from lc_discovery.simbad import SimbadResolveResult
@@ -43,15 +42,14 @@ else:
     _EMPTY_N_POINTS = ", n_points"
 
 
-class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
+class GaiaDr4EsacProvider(MissionLightcurveProvider):
     """Gaia DR4 CCD-level epoch photometry by source_id, for experiments."""
 
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.PROVIDER_ID
     description = (
-        "EXPERIMENTAL. Gaia DR4 epoch photometry, for trying retrieval and "
-        "layout before they reach the Gaia DR4 mission. Two samplings: CCD "
+        "Gaia DR4 epoch photometry from the ESAC Gaia Archive. Two samplings: CCD "
         "(G only; one row per sky-mapper or astrometric-field CCD observation) "
         "and transit (G, BP or RP; one row per field-of-view transit).\n"
         "Where from: the Gaia Archive (gea.esac.esa.int); discovery by TAP, "
@@ -85,7 +83,7 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
         "with the processing zero points (v3.4: G 25.6237, BP 25.3313, RP "
         "24.7747), so flux converted to magnitude is mag + 0.0036 (G), + 0.0060 "
         "(BP), + 0 (RP); the issued file says so - see "
-        "docs/providers/gaia_dr4_experimental/gaia_dr4_photometric_calibration.md.\n"
+        "docs/providers/gaia_dr4_esac/gaia_dr4_photometric_calibration.md.\n"
         "Reference: TO CONFIRM.\n"
         "Search row columns: distance_arcsec (0 for an id or name lookup; "
         "in a cone, at J2017.5 or at centre_epoch), ra_deg and dec_deg (J2017.5), object_name, "
@@ -98,7 +96,7 @@ class GaiaDr4ExperimentalProvider(MissionLightcurveProvider):
         "for Gaia G, BP and RP. Each band downloads the whole three-band file "
         "again (no cache)."
     )
-    data_group = config.PROVIDER_ID
+    data_group = config.DATA_GROUP
     is_subset = False
     subset_description = ""
     group_rank = 1

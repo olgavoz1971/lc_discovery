@@ -7,7 +7,7 @@ import logging
 import requests
 
 from lc_discovery.errors import ProviderUnavailableError
-from lc_discovery.providers.gaia_dr4_experimental import config
+from lc_discovery.providers.gaia_dr4_esac import config
 
 logger = logging.getLogger(__name__)
 

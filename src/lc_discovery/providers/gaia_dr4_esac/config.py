@@ -1,10 +1,10 @@
-"""Configuration for the experimental Gaia DR4 provider.
+"""Configuration for the Gaia DR4 (ESAC) provider.
 
 Holds service locations, the discovery ADQL, catalogue labels, and the
 calibration values the archive products do not carry: the G, BP and RP zero
 points for fluxes in electron/s. Filter identifier, Jy zero point, magnitude system and
 wavelength are read from each downloaded product (see
-docs/providers/gaia_dr4_experimental.md).
+docs/providers/gaia_dr4_esac.md).
 """
 
 from __future__ import annotations
@@ -15,8 +15,12 @@ from lc_discovery.catalog_schema import CatalogExtraColumn
 from lc_discovery.tap.adql import adql_top_limit_clause
 from lc_discovery.tap.dialect import TapQueryDialect
 
-PROVIDER_ID = "gaia_dr4_experimental"
-DISPLAY_NAME = "Gaia DR4 (experimental)"
+PROVIDER_ID = "gaia_dr4_esac"
+DISPLAY_NAME = "Gaia DR4 (ESAC)"
+# The Gaia DR4 epoch-photometry group; another archive serving the same data
+# (a mirror) would join it. It was the group of the former gaia_dr4 provider,
+# removed 2026-12-09 when this one (then gaia_dr4_experimental) replaced it.
+DATA_GROUP = "gaia_dr4_epoch_photometry"
 
 TAP_URL = "https://gea.esac.esa.int/tap-server/tap"
 TAP_QUERY_DIALECT = TapQueryDialect.ADQL_2_0
@@ -95,7 +99,7 @@ LINKING_PARAMETER = "SOURCE_ID"
 # ZP_G" 25.6237); arXiv:2612.06191 Sect. 7.1, Eq. (2) (the offsets);
 # https://www.cosmos.esa.int/web/gaia/dr4-passbands (offsets);
 # arXiv:2612.05482 Sect. 2 (prints 25.6273). Details:
-# docs/providers/gaia_dr4_experimental/gaia_dr4_photometric_calibration.md.
+# docs/providers/gaia_dr4_esac/gaia_dr4_photometric_calibration.md.
 #
 # BP and RP the same way: processing (v3.4) BP 25.3313, RP 24.7747; official
 # (v3.5) BP 25.3373, RP 24.7747 (same sources; checked on AA And's
@@ -210,7 +214,7 @@ FIELD_SAMPLING = "sampling"
 CATALOG_EXTRA_COLUMNS = (CatalogExtraColumn(field=FIELD_SAMPLING, header="Sampling", width=90),)
 
 PROVIDER_NOTE = (
-    "Experimental. Epoch photometry from the archive's EPOCH_PHOTOMETRY_CCD "
+    "Epoch photometry from the archive's EPOCH_PHOTOMETRY_CCD "
     "(sampling CCD) or EPOCH_PHOTOMETRY (sampling transit) file, fetched when "
     "a row is loaded. Calibration is taken from the file's own PhotCal, plus "
     "the official electron/s zero point."

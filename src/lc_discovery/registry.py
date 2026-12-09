@@ -9,8 +9,7 @@ from lc_discovery.providers.asassn import AsassnProvider
 from lc_discovery.providers.gaia_dr3_ari import GaiaDr3AriProvider
 from lc_discovery.providers.gaia_dr3_aip import GaiaDr3AipProvider
 from lc_discovery.providers.gaia_dr3_veb import GaiaDr3VebProvider
-from lc_discovery.providers.gaia_dr4 import GaiaDr4Provider
-from lc_discovery.providers.gaia_dr4_experimental import GaiaDr4ExperimentalProvider
+from lc_discovery.providers.gaia_dr4_esac import GaiaDr4EsacProvider
 from lc_discovery.providers.kepler_k2 import KeplerK2Provider
 from lc_discovery.providers.ogle_ocvs import OgleOcvsProvider
 from lc_discovery.providers.panstarrs1_dr2 import Panstarrs1Dr2Provider
@@ -26,8 +25,7 @@ PROVIDERS: dict[str, MissionLightcurveProvider] = {
     GaiaDr3AriProvider.mission_id: GaiaDr3AriProvider(),
     GaiaDr3AipProvider.mission_id: GaiaDr3AipProvider(),
     GaiaDr3VebProvider.mission_id: GaiaDr3VebProvider(),
-    GaiaDr4Provider.mission_id: GaiaDr4Provider(),
-    GaiaDr4ExperimentalProvider.mission_id: GaiaDr4ExperimentalProvider(),
+    GaiaDr4EsacProvider.mission_id: GaiaDr4EsacProvider(),
     KeplerK2Provider.mission_id: KeplerK2Provider(),
     OgleOcvsProvider.mission_id: OgleOcvsProvider(),
     PersonalTsProvider.mission_id: PersonalTsProvider(),

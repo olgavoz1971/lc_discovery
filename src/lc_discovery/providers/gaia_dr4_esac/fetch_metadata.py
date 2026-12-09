@@ -7,7 +7,7 @@
   three in the file, one row per transit with a time in that band.
 
 Time metadata comes from the file's own TIMESYS. Each issued light curve
-carries two PhotCals (docs/providers/gaia_dr4_experimental.md, section 4):
+carries two PhotCals (docs/providers/gaia_dr4_esac.md, section 4):
 
 - ``mag``: the file's own PhotCal for the band (filter, zero-point flux in
   Jy, Vega, wavelength), plus reference magnitude 0, the meaning of a Vega
@@ -16,7 +16,7 @@ carries two PhotCals (docs/providers/gaia_dr4_experimental.md, section 4):
 - ``flux``, ``flux_error`` (electron/s): the pair (1 electron/s, ZP) with the
   band's official DR4 zero point (v3.5) from ``config.GAIA_DR4_BANDS``. It is
   not in the file (see config.py and
-  docs/providers/gaia_dr4_experimental/gaia_dr4_photometric_calibration.md).
+  docs/providers/gaia_dr4_esac/gaia_dr4_photometric_calibration.md).
 
 The two zero points differ (G 0.0036, BP 0.0060, RP 0 mag), so flux -> mag
 with the issued PhotCal gives the archive ``mag`` + that offset. This is
@@ -40,7 +40,7 @@ from astropy.io.votable import parse as parse_votable
 from astropy.table import MaskedColumn, Table
 from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
 
-from lc_discovery.providers.gaia_dr4_experimental import config
+from lc_discovery.providers.gaia_dr4_esac import config
 
 logger = logging.getLogger(__name__)
 

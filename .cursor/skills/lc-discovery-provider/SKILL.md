@@ -34,7 +34,7 @@ Use the tools in `tools/` to produce the values (table in section 2.3 of the pro
 
 ## Search
 
-Implement `search_catalog` with cone, name, and/or archive id according to `MissionCapabilities`. `centre_epoch` (epoch of the cone centre, default `None`) reaches every plugin; one that cannot propagate positions ignores it through `**mission_options`. One that does must say so in its `description`, propagate only when it is given, and state that it makes the query slower (example: `gaia_dr4_experimental`). Do not invent collection names or filter identifiers. Opaque `lc_key` via package `lc_key` helpers inside the plugin only. Extra result-table columns are a declared `(field, header)` list on the provider (default none). Do not add mission-specific names to the core catalogue schema.
+Implement `search_catalog` with cone, name, and/or archive id according to `MissionCapabilities`. `centre_epoch` (epoch of the cone centre, default `None`) reaches every plugin; one that cannot propagate positions ignores it through `**mission_options`. One that does must say so in its `description`, propagate only when it is given, and state that it makes the query slower (example: `gaia_dr4_esac`). Do not invent collection names or filter identifiers. Opaque `lc_key` via package `lc_key` helpers inside the plugin only. Extra result-table columns are a declared `(field, header)` list on the provider (default none). Do not add mission-specific names to the core catalogue schema.
 
 ## Time, units and the VOTable writer
 
