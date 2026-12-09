@@ -22,6 +22,21 @@ DISPLAY_NAME = "Gaia DR4 (ESAC)"
 # removed 2026-12-09 when this one (then gaia_dr4_experimental) replaced it.
 DATA_GROUP = "gaia_dr4_epoch_photometry"
 
+# Time coverage, MJD (TDB), whole days rounded outward (lc_discovery.coverage):
+# "Gaia DR4 data is based on data collected between 25 July 2014 (10:30 UTC)
+# and 20 January 2020 (22:00 UTC) spanning a period of 66 months"
+# (https://www.cosmos.esa.int/web/gaia/dr4, "Background of the data", read
+# 2026-12-09); the same dates for the photometric time series in
+# arXiv:2612.03525 Sect. 1. MJD 56863.4375 to 58868.9167 -> 56863 to 58869.
+# Checked on AA And's EPOCH_PHOTOMETRY: observations 2014-08-20 to 2020-01-09.
+COVERAGE_TEMPORAL_MJD = ((56863.0, 58869.0),)
+# Spectral coverage, joules: a ROUGH value, the G band range (330.2 to
+# 1047.0 nm) taken over from the Gaia DR3 coverage
+# (lc_discovery.shared.gaia_dr3_coverage: VO Registry record
+# ivo://astro.upjs/gaiadr3_eb/q/ssa). BP and RP lie inside it. Not re-derived
+# from the DR4 passbands (agreed 2026-12-09: no precision needed).
+COVERAGE_SPECTRAL_J = ((1.897273927221733e-19, 6.015887105726923e-19),)
+
 TAP_URL = "https://gea.esac.esa.int/tap-server/tap"
 TAP_QUERY_DIALECT = TapQueryDialect.ADQL_2_0
 

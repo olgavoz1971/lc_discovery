@@ -650,3 +650,17 @@ def test_server_error_is_provider_unavailable(monkeypatch):
 
 def test_get_provider_returns_esac():
     assert isinstance(get_provider(config.PROVIDER_ID), GaiaDr4EsacProvider)
+
+
+def test_coverage_is_the_dr4_observing_period_and_g_band():
+    """25 July 2014 to 20 January 2020 (ESA DR4 page), whole days outward; G band as for DR3."""
+    from astropy.time import Time
+
+    from lc_discovery.shared.gaia_dr3_coverage import GAIA_DR3_EPOCH_PHOTOMETRY_COVERAGE
+
+    coverage = GaiaDr4EsacProvider.coverage
+    ((start, end),) = coverage.temporal
+    assert start <= Time("2014-07-25T10:30:00", scale="utc").mjd < start + 1
+    assert end - 1 < Time("2020-01-20T22:00:00", scale="utc").mjd <= end
+    assert coverage.spectral == GAIA_DR3_EPOCH_PHOTOMETRY_COVERAGE.spectral
+    assert "Time coverage: 25 July 2014 to 20 January 2020" in GaiaDr4EsacProvider.description

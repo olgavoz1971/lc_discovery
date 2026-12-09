@@ -56,7 +56,9 @@ class GaiaDr4EsacProvider(MissionLightcurveProvider):
         "the file from the data server (RETRIEVAL_TYPE=EPOCH_PHOTOMETRY_CCD "
         "or EPOCH_PHOTOMETRY), by URL, without the slow DataLink links call.\n"
         "Bands: G (CCD and transit), BP and RP (transit).\n"
-        "Time coverage: TO CONFIRM.\n"
+        "Time coverage: 25 July 2014 to 20 January 2020 (the DR4 observing "
+        "period, 66 months; https://www.cosmos.esa.int/web/gaia/dr4). No time "
+        "window in the search.\n"
         "Sky: all sky; only sources with has_epoch_photometry.\n"
         "Id lookup: Gaia DR4 source_id (digits, or \"Gaia DR4 <digits>\"), or "
         "\"Gaia DR3 <digits>\", translated through gaiadr4.dr3_neighbourhood "
@@ -102,8 +104,8 @@ class GaiaDr4EsacProvider(MissionLightcurveProvider):
     group_rank = 1
     coverage = MissionCoverage(
         spatial=ALL_SKY_MOC,
-        temporal=None,
-        spectral=None,
+        temporal=config.COVERAGE_TEMPORAL_MJD,
+        spectral=config.COVERAGE_SPECTRAL_J,
         waveband=WAVEBAND_OPTICAL,
     )
     capabilities = MissionCapabilities(

@@ -11,6 +11,19 @@ load; search again.
 
 Data group `gaia_dr4_epoch_photometry` (rank 1), formerly `gaia_dr4`'s.
 
+**Coverage.** Sky: all sky. Time: 25 July 2014 (10:30 UTC) to 20 January
+2020 (22:00 UTC), 66 months: "Gaia DR4 data is based on data collected
+between 25 July 2014 (10:30 UTC) and 20 January 2020 (22:00 UTC) spanning a
+period of 66 months of data collection"
+([ESA, Gaia DR4 content](https://www.cosmos.esa.int/web/gaia/dr4),
+"Background of the data", read 2026-12-09); the same dates for the
+photometric time series in arXiv:2612.03525, Sect. 1. In MJD 56863.4375 to
+58868.9167, given as `((56863.0, 58869.0),)` (whole days, rounded
+outward). AA And's `EPOCH_PHOTOMETRY` file lies inside it (2014-08-20 to
+2020-01-09). Spectrum: a rough value, the G band range 330.2 to 1047.0 nm
+taken over from the Gaia DR3 coverage (VO Registry record
+`ivo://astro.upjs/gaiadr3_eb/q/ssa`); not re-derived from the DR4 passbands.
+
 ## 1. Discovery
 
 Id, name and cone lookup. An id or a name, when given, wins over the cone.
@@ -847,5 +860,3 @@ provider's own:
    URL directly.
 4. **Real-shape test fixtures.** The tests build synthetic files shaped
    like the archive's; trimmed copies of real products are not stored.
-5. **Time coverage** is `TO CONFIRM` (`coverage.temporal = None`); the DR4
-   release papers may now give it.
