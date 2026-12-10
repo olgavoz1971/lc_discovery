@@ -48,9 +48,10 @@ from lc_discovery import (
 
 ## Public API
 
-### `list_missions()`
+### `list_missions(include_hidden=False)`
 
-Returns the registered missions as a list, sorted by display name. Each
+Returns the registered missions as a list, sorted by display name. Hidden
+missions (see below) are left out unless `include_hidden=True`. Each
 entry has:
 
 | Field | Meaning |
@@ -66,6 +67,15 @@ entry has:
 | `coverage` | Space, time and spectrum of the whole mission, as in the VO Registry (`MissionCoverage`, see below). A part that is `None` is unknown, not empty. |
 | `capabilities` | What that mission accepts. See below. |
 | `is_mock` | `True` only for a synthetic mission. None of the registered missions are mocks. |
+| `hidden` | `True` for a mission that stays registered but is switched off, because its service cannot answer. Listed only with `include_hidden=True`. |
+| `hidden_reason` | Why the mission is hidden, with the date it was checked; empty unless `hidden` is `True`. |
+
+A hidden mission is refused by `search`, `resolve_target`,
+`archive_id_from_identifiers` and `fetch`: they raise `ValueError` with the
+`hidden_reason`. `purge_cache` still works for it, so a stored product can be
+removed. Hidden now: `gaia_dr3_ari` (the service no longer serves the
+`gaiadr3` schema) and `gaia_dr3_aip` (the service answers queries with a
+maintenance page), both since 2026-12-10.
 
 `coverage` follows the VO Registry description of coverage (IVOA
 [VODataService 1.2](https://www.ivoa.net/documents/VODataService/20211102/REC-VODataService-1.2.html),
@@ -376,8 +386,8 @@ Each file under `docs/providers/` expands the schema for one mission. Empty
 sections stay empty until that provider is reviewed.
 
 - [ASAS-SN](docs/providers/asassn.md) (`asassn`)
-- [Gaia DR3 AIP](docs/providers/gaia_dr3_aip.md) (`gaia_dr3_aip`)
-- [Gaia DR3 ARI](docs/providers/gaia_dr3_ari.md) (`gaia_dr3_ari`)
+- [Gaia DR3 AIP](docs/providers/gaia_dr3_aip.md) (`gaia_dr3_aip`, hidden)
+- [Gaia DR3 ARI](docs/providers/gaia_dr3_ari.md) (`gaia_dr3_ari`, hidden)
 - [Gaia DR3 VEB](docs/providers/gaia_dr3_veb.md) (`gaia_dr3_veb`)
 - [Gaia DR4 (ESAC)](docs/providers/gaia_dr4_esac.md) (`gaia_dr4_esac`)
 - [OGLE OCVS](docs/providers/ogle_ocvs.md) (`ogle_ocvs`)

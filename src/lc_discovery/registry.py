@@ -55,6 +55,29 @@ def get_provider(mission_id: str) -> MissionLightcurveProvider:
     return provider
 
 
+def get_visible_provider(mission_id: str) -> MissionLightcurveProvider:
+    """Returns a registered mission provider that is not hidden.
+
+    The public search and fetch calls use this, so a hidden mission cannot be
+    queried through them. ``get_provider`` still returns hidden missions (for
+    tests and maintenance).
+
+    Args:
+        mission_id (str): Mission slug from the caller or catalog ``lc_key``.
+
+    Returns:
+        MissionLightcurveProvider: Provider for the requested mission.
+
+    Raises:
+        ValueError: If ``mission_id`` is unknown or the mission is hidden; the
+            message for a hidden mission gives its ``hidden_reason``.
+    """
+    provider = get_provider(mission_id)
+    if provider.hidden:
+        raise ValueError(f"Mission '{mission_id}' is hidden. {provider.hidden_reason}")
+    return provider
+
+
 def validate_mission_groups(descriptors: list[MissionDescriptor]) -> None:
     """Checks the data-group declarations of all missions together.
 
@@ -90,8 +113,15 @@ def validate_mission_groups(descriptors: list[MissionDescriptor]) -> None:
             seen[member.group_rank] = member.mission_id
 
 
-def list_missions() -> list[MissionDescriptor]:
+def list_missions(*, include_hidden: bool = False) -> list[MissionDescriptor]:
     """Lists registered missions.
+
+    The data groups are checked over all registered missions, hidden ones
+    included, so hiding a mission never breaks a subset's group.
+
+    Args:
+        include_hidden (bool): Also list hidden missions (their descriptors
+            carry ``hidden=True`` and the ``hidden_reason``). Default False.
 
     Returns:
         list[MissionDescriptor]: Sorted mission metadata entries.
@@ -102,4 +132,6 @@ def list_missions() -> list[MissionDescriptor]:
     """
     descriptors = [provider.descriptor() for provider in PROVIDERS.values()]
     validate_mission_groups(descriptors)
+    if not include_hidden:
+        descriptors = [item for item in descriptors if not item.hidden]
     return sorted(descriptors, key=lambda item: item.display_name.lower())

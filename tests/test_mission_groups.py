@@ -68,7 +68,7 @@ GOOD = dict(data_group="g", is_subset=False, subset_description="", group_rank=1
 
 
 def test_registered_missions_declare_valid_groups():
-    missions = {m.mission_id: m for m in list_missions()}
+    missions = {m.mission_id: m for m in list_missions(include_hidden=True)}
     ari, aip, veb = (missions[k] for k in ("gaia_dr3_ari", "gaia_dr3_aip", "gaia_dr3_veb"))
     assert ari.data_group == aip.data_group == veb.data_group
     assert (ari.is_subset, aip.is_subset, veb.is_subset) == (False, False, True)

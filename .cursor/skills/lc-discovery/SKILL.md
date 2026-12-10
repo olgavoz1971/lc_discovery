@@ -21,7 +21,7 @@ from lc_discovery import (
 )
 ```
 
-- `list_missions()` returns descriptors (with a human-readable `description`) and capability flags. It does not return a provider. To answer "which sources exist", read each `description`; open `docs/providers/<mission_id>.md` only for details. Text marked `TO CONFIRM` is unverified: say so to the user. The description ends with a `Search row columns:` paragraph; read it (see "What a search row tells you").
+- `list_missions()` returns descriptors (with a human-readable `description`) and capability flags. It does not return a provider. Hidden missions (switched off because their service cannot answer) are left out; `list_missions(include_hidden=True)` lists them with `hidden_reason`, and `search` / `fetch` refuse them. Do not try to reach their services another way. To answer "which sources exist", read each `description`; open `docs/providers/<mission_id>.md` only for details. Text marked `TO CONFIRM` is unverified: say so to the user. The description ends with a `Search row columns:` paragraph; read it (see "What a search row tells you").
 - `search(mission_id, ...)` returns an Astropy catalogue `Table` with opaque `lc_key`.
 - `resolve_target(mission_id, name)` returns an archive-id match or `None`.
 - `archive_id_from_identifiers(mission_id, identifiers, ...)` picks an archive id from Simbad-style strings.

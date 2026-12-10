@@ -17,6 +17,19 @@ VARI_CLASSIFIER_RESULT_TABLE = "gaiadr3.vari_classifier_result"
 CLASSIFIER_CLASS_COLUMN = "best_class_name"
 GAIA_SURVEY = "Gaia DR3"
 
+# Hidden: the plugin stays registered, but list_missions() leaves it out and the
+# public search and fetch calls refuse it (see docs/providers/gaia_dr3_ari.md).
+# Checked on 2026-12-10: https://gaia.ari.uni-heidelberg.de/tap/tables lists only the
+# schemas gaiadr4, gaiadr4_complements, ivoa and TAP_SCHEMA, and a sync query on
+# gaiadr3.gaia_source answers HTTP 500.
+HIDDEN = True
+HIDDEN_REASON = (
+    "Hidden since 2026-12-10: the TAP service https://gaia.ari.uni-heidelberg.de/tap "
+    "no longer serves the gaiadr3 schema (its /tables lists only gaiadr4, "
+    "gaiadr4_complements, ivoa and TAP_SCHEMA), so this plugin's queries cannot run. "
+    "Kept, not removed, in case the service serves Gaia DR3 again."
+)
+
 FACILITY_NAME = "Gaia"
 INSTRUMENT_NAME = "Gaia"
 

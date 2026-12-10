@@ -45,6 +45,8 @@ def _cone_capable_mission_ids() -> list[str]:
 def test_cone_search_by_coordinates(mission_id: str):
     """Each cone-capable provider accepts an ICRS cone at the AA And test field."""
     provider = get_provider(mission_id)
+    if provider.hidden:
+        pytest.skip(f"{mission_id} is hidden: {provider.hidden_reason}")
     catalog = provider.search_catalog(
         ra_deg=CONE_RA_DEG,
         dec_deg=CONE_DEC_DEG,

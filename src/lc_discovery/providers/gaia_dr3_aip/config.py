@@ -21,6 +21,18 @@ VARI_CLASSIFIER_RESULT_TABLE = "gaiadr3.vari_classifier_result"
 VARI_SUMMARY_TABLE = "gaiadr3.vari_summary"
 GAIA_SURVEY = "Gaia DR3"
 
+# Hidden: the plugin stays registered, but list_missions() leaves it out and the
+# public search and fetch calls refuse it (see docs/providers/gaia_dr3_aip.md).
+# Checked on 2026-12-10: GET https://gaia.aip.de/tap/sync answers HTTP 200 with an
+# HTML maintenance page, POST /tap/sync answers 405 and POST /tap/async answers 504,
+# while /tap/tables still lists gaiadr3 and /tap/availability says "available".
+HIDDEN = True
+HIDDEN_REASON = (
+    "Hidden since 2026-12-10: the query endpoints of https://gaia.aip.de/tap answer "
+    "with a maintenance page ('The page is currently down for maintenance'), so no "
+    "queries run, even though /tables still lists gaiadr3. Unhide after checking again."
+)
+
 FACILITY_NAME = "Gaia"
 INSTRUMENT_NAME = "Gaia"
 

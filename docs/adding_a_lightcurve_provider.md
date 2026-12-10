@@ -78,6 +78,7 @@ Subclass `MissionLightcurveProvider` from `lc_discovery.base`.
 | `export_profile` | Usually same as `mission_id` for Discovery (legacy pages may use `mission_config` profiles) |
 | `capabilities` | Flags: cone search, id lookup, force refresh, etc. |
 | `is_mock` | Optional metadata (`True` for synthetic catalogues); does **not** hide a registered provider |
+| `hidden`, `hidden_reason` | Optional; default `False` and `""`. See [4.2 Hiding a provider](#42-hiding-a-provider) |
 
 **Methods you must implement:**
 
@@ -214,8 +215,8 @@ Build it with `encode_lc_key(mission_id, payload)`. Only your provider reads `pa
 
 ### 4. Register in `lc_discovery/registry.py`
 
-Registration is the **only** switch that exposes a provider.
-There is no separate “enabled” flag.
+Registration exposes a provider. A registered provider can be switched off
+without removing it; see [4.2 Hiding a provider](#42-hiding-a-provider).
 
 ```python
 from lc_discovery.providers.my_survey_dr1 import MySurveyDr1Provider
@@ -250,6 +251,41 @@ The debug mock `gaia_debug` has been removed.
 If a mission is not in `PROVIDERS`, it is unavailable to `list_missions` /
 `search` / `fetch`, and `get_provider(mission_id)` raises `ValueError`.
 Registration in this package does not depend on any application.
+
+### 4.2 Hiding a provider
+
+Hide a provider, instead of unregistering it, when its service cannot answer
+for now (it is down, or no longer serves the tables the provider queries) but
+may come back. Set two attributes, usually from the provider's `config.py`:
+
+```python
+# config.py
+HIDDEN = True
+HIDDEN_REASON = "Hidden since <date>: <what was checked, with the URL, and what it answered>."
+
+# provider.py
+hidden = config.HIDDEN
+hidden_reason = config.HIDDEN_REASON
+```
+
+`descriptor()` refuses `hidden=True` with an empty `hidden_reason`, and a
+`hidden_reason` on a provider that is not hidden.
+
+What hiding does:
+
+| Call | Hidden provider |
+|------|-----------------|
+| `list_missions()` | Left out |
+| `list_missions(include_hidden=True)` | Listed, with `hidden` and `hidden_reason` |
+| `search`, `resolve_target`, `archive_id_from_identifiers`, `fetch` | `ValueError` with the `hidden_reason` (via `registry.get_visible_provider`) |
+| `purge_cache` | Works, so a stored product can still be removed |
+| `registry.get_provider` | Returns it (tests and maintenance) |
+| Data-group check | Still counts it, so a subset in its group stays valid |
+
+Live (`integration`) tests skip a hidden provider; offline tests keep running.
+Mark the provider as hidden in its note under `docs/providers/` and in the
+README list. To unhide, check the service again, set `HIDDEN = False` and
+`HIDDEN_REASON = ""`, and run its live tests.
 
 ### 5. Tests under `tests/`
 

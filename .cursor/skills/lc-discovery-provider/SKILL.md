@@ -17,6 +17,8 @@ Plugins live under `src/lc_discovery/providers/<mission_id>/`. They return catal
 Register the class in `src/lc_discovery/registry.py`. Applications call `list_missions`, `search`,
 `resolve_target`, `archive_id_from_identifiers`, and `fetch`.
 
+To switch off a plugin whose service cannot answer, hide it instead of unregistering it: `HIDDEN = True` and a dated `HIDDEN_REASON` (what was checked and what it answered) in its `config.py`, mapped to `hidden` / `hidden_reason` on the class (`docs/adding_a_lightcurve_provider.md`, section 4.2).
+
 ## Description
 
 Set `description` on the provider (checklist in `docs/adding_a_lightcurve_provider.md`, section 2.1). Use `TO CONFIRM` for facts not yet checked; do not guess coverage dates, bands or references. When `supports_id_lookup` is true, include the "Id lookup" line: which id the mission takes as `archive_id`, and which Simbad identifier it comes from (or that Simbad does not list it). Set `supports_discovery_time_filter` to match the description: false when the search ignores time windows.

@@ -56,6 +56,8 @@ class MissionDescriptor:
     subset_description: str = ""
     group_rank: int = 1
     coverage: MissionCoverage | None = None
+    hidden: bool = False
+    hidden_reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,8 @@ class MissionLightcurveProvider(ABC):
     group_rank: int  # order among non-subset members of the group; lower is asked first
     coverage: MissionCoverage  # space, time and spectrum of the whole mission (None parts = unknown)
     is_mock: bool = False
+    hidden: bool = False  # True: kept registered, but not listed and refused by search and fetch
+    hidden_reason: str = ""  # why the mission is hidden (required when hidden is True, else "")
 
     @abstractmethod
     def search_catalog(
@@ -341,7 +345,8 @@ class MissionLightcurveProvider(ABC):
             ValueError: When the provider does not set ``description``, one
                 of the group attributes (``data_group``, ``is_subset``,
                 ``subset_description``, ``group_rank``) or ``coverage``, or
-                sets one with the wrong type or an invalid value.
+                sets one with the wrong type or an invalid value, or when
+                ``hidden`` and ``hidden_reason`` do not agree.
         """
         values = {
             name: self._required_attribute(name)
@@ -356,14 +361,39 @@ class MissionLightcurveProvider(ABC):
         }
         self._validate_group_attributes(values)
         validate_coverage(self.mission_id, values["coverage"])
+        self._validate_hidden_attributes()
         return MissionDescriptor(
             mission_id=self.mission_id,
             display_name=self.display_name,
             export_profile=self.export_profile,
             capabilities=self.capabilities,
             is_mock=self.is_mock,
+            hidden=self.hidden,
+            hidden_reason=self.hidden_reason,
             **values,
         )
+
+    def _validate_hidden_attributes(self) -> None:
+        """Checks that ``hidden`` and ``hidden_reason`` agree.
+
+        Raises:
+            ValueError: When ``hidden`` is not a bool, ``hidden_reason`` is not
+                a string, a hidden mission gives no reason, or a visible one
+                gives a reason.
+        """
+        mission = self.mission_id
+        if not isinstance(self.hidden, bool):
+            raise ValueError(f"Mission '{mission}': 'hidden' must be a bool.")
+        if not isinstance(self.hidden_reason, str):
+            raise ValueError(f"Mission '{mission}': 'hidden_reason' must be a string.")
+        if self.hidden and not self.hidden_reason.strip():
+            raise ValueError(
+                f"Mission '{mission}': 'hidden_reason' is required when 'hidden' is True."
+            )
+        if not self.hidden and self.hidden_reason.strip():
+            raise ValueError(
+                f"Mission '{mission}': 'hidden_reason' must be empty when 'hidden' is False."
+            )
 
     def _required_attribute(self, name: str):
         """Reads a mandatory provider attribute.

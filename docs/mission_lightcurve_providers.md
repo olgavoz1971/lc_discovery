@@ -286,8 +286,12 @@ discovery point for callers.
 PROVIDERS: dict[str, MissionLightcurveProvider]
 
 def get_provider(mission_id: str) -> MissionLightcurveProvider: ...
-def list_missions() -> list[MissionDescriptor]: ...
+def get_visible_provider(mission_id: str) -> MissionLightcurveProvider: ...  # refuses a hidden one
+def list_missions(*, include_hidden: bool = False) -> list[MissionDescriptor]: ...
 ```
+
+A provider with `hidden = True` stays registered but is not listed, and the
+public calls refuse it (`docs/adding_a_lightcurve_provider.md`, section 4.2).
 
 Adding a mission:
 

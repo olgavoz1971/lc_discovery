@@ -110,7 +110,7 @@ def _missions() -> dict:
     Returns:
         dict: ``mission_id`` to ``MissionDescriptor``.
     """
-    return {m.mission_id: m for m in list_missions()}
+    return {m.mission_id: m for m in list_missions(include_hidden=True)}
 
 
 def test_gaia_missions_share_all_sky_and_observing_period():

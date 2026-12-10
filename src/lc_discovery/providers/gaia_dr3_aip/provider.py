@@ -39,6 +39,8 @@ class GaiaDr3AipProvider(MissionLightcurveProvider):
 
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
+    hidden = config.HIDDEN
+    hidden_reason = config.HIDDEN_REASON
     export_profile = config.PROVIDER_ID
     description = (
       "Gaia DR3 epoch photometry: time series for the subset of sources that Gaia "

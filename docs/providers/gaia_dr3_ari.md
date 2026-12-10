@@ -2,6 +2,22 @@
 
 Expands [schema.md](../schema.md).
 
+**Status: hidden since 2026-12-10.** The TAP service
+https://gaia.ari.uni-heidelberg.de/tap no longer serves the `gaiadr3` schema.
+Checked on 2026-12-10:
+
+- https://gaia.ari.uni-heidelberg.de/tap/tables lists only the schemas
+  `gaiadr4`, `gaiadr4_complements`, `ivoa` and `TAP_SCHEMA`. The tables this
+  plugin queries (`gaiadr3.gaia_source`, `gaiadr3.vari_classifier_result`)
+  are not there.
+- A sync query on `gaiadr3.gaia_source` answers HTTP 500: "Impossible to find
+  the schema of the table "hipparcos": "excat"!".
+
+The plugin is kept, not removed, in case the service serves Gaia DR3 again
+(`HIDDEN`, `HIDDEN_REASON` in `config.py`; see
+[adding_a_lightcurve_provider.md](../adding_a_lightcurve_provider.md),
+section 4.2). The rest of this note describes the plugin as it worked before.
+
 ## 1. Discovery
 
 TAP `https://gaia.ari.uni-heidelberg.de/tap`, ADQL 2.0. Time bounds are not applied.

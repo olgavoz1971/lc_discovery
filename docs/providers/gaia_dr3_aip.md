@@ -2,6 +2,24 @@
 
 Expands [schema.md](../schema.md).
 
+**Status: hidden since 2026-12-10.** The query endpoints of
+https://gaia.aip.de/tap answer with a maintenance page. Checked on 2026-12-10:
+
+| Request | Answer |
+|---|---|
+| GET `https://gaia.aip.de/tap/sync` (`REQUEST=doQuery`, `LANG=ADQL`, `QUERY=SELECT TOP 2 source_id, ra, dec FROM gaiadr3.gaia_source`) | HTTP 200, `text/html`: "The page is currently down for maintenance. Please try again later." |
+| POST `https://gaia.aip.de/tap/sync` (what `pyvo` `run_sync` sends) | HTTP 405 Method Not Allowed |
+| POST `https://gaia.aip.de/tap/async` (`pyvo` 1.10.0 `run_async`, same query) | HTTP 504 Gateway Timeout |
+| `https://gaia.aip.de/tap/tables` | Lists `gaiadr3`, with `gaia_source`, `epoch_photometry`, `vari_summary`, `vari_classifier_result` |
+| `https://gaia.aip.de/tap/availability` | `<available>true</available>`, "service is accepting queries" |
+
+So the tables are still described, but no query runs. The plugin's client is
+not at fault: a POST answered with 405 already raises
+`ProviderUnavailableError`. The plugin is kept (`HIDDEN`, `HIDDEN_REASON` in
+`config.py`; see [adding_a_lightcurve_provider.md](../adding_a_lightcurve_provider.md),
+section 4.2). Unhide after checking the service again. The rest of this note
+describes the plugin as it worked before.
+
 ## 1. Discovery
 
 TAP `https://gaia.aip.de/tap`, ADQL 2.0. Time bounds are not applied.
