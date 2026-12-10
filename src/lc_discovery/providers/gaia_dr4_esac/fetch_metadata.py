@@ -569,6 +569,7 @@ def flatten_ccd_product(
     source_id,
     ra_deg: float | None = None,
     dec_deg: float | None = None,
+    extra_table_params: list[dict] | None = None,
 ) -> bytes:
     """CCD sampling: issues one row per CCD observation (each AF entry; SM too if switched on).
 
@@ -581,6 +582,8 @@ def flatten_ccd_product(
         source_id: Gaia DR4 source identifier.
         ra_deg (float, optional): Source right ascension for the issued VOTable.
         dec_deg (float, optional): Source declination for the issued VOTable.
+        extra_table_params (list[dict], optional): Further TABLE PARAMs, e.g.
+            ``period`` and ``epoch`` (``period_epoch.period_epoch_params``).
 
     Returns:
         bytes: VOTable written by ``volightcurve.write_vo_lightcurve``.
@@ -680,6 +683,7 @@ def flatten_ccd_product(
         ra_deg=ra_deg,
         dec_deg=dec_deg,
         n_input_rows=len(table),
+        extra_table_params=extra_table_params,
     )
 
 
@@ -697,6 +701,7 @@ def _write_light_curve(
     ra_deg: float | None,
     dec_deg: float | None,
     n_input_rows: int,
+    extra_table_params: list[dict] | None = None,
 ) -> bytes:
     """Runs the optional zero-point check, attaches the two PhotCals and writes the VOTable.
 
@@ -714,6 +719,8 @@ def _write_light_curve(
         ra_deg (float, optional): Source right ascension.
         dec_deg (float, optional): Source declination.
         n_input_rows (int): Rows in the archive table, for the log.
+        extra_table_params (list[dict], optional): Further TABLE PARAMs, written after
+            ``source_id`` and ``solution_id``.
 
     Returns:
         bytes: VOTable written by ``volightcurve.write_vo_lightcurve``.
@@ -734,7 +741,7 @@ def _write_light_curve(
         {"name": param.name, "value": str(param.value), "datatype": param.datatype}
         for param in table_element.params
         if param.name in ("source_id", "solution_id")
-    ]
+    ] + list(extra_table_params or [])
     buffer = io.BytesIO()
     write_vo_lightcurve(
         buffer,
@@ -773,6 +780,7 @@ def issue_transit_band(
     band_code: str,
     ra_deg: float | None = None,
     dec_deg: float | None = None,
+    extra_table_params: list[dict] | None = None,
 ) -> bytes:
     """Transit sampling: issues one band of an ``EPOCH_PHOTOMETRY`` file, one row per transit.
 
@@ -789,6 +797,8 @@ def issue_transit_band(
         band_code (str): ``G``, ``BP`` or ``RP``.
         ra_deg (float, optional): Source right ascension for the issued VOTable.
         dec_deg (float, optional): Source declination for the issued VOTable.
+        extra_table_params (list[dict], optional): Further TABLE PARAMs, e.g.
+            ``period`` and ``epoch`` (``period_epoch.period_epoch_params``).
 
     Returns:
         bytes: Single-band VOTable written by ``volightcurve.write_vo_lightcurve``.
@@ -864,4 +874,5 @@ def issue_transit_band(
         ra_deg=ra_deg,
         dec_deg=dec_deg,
         n_input_rows=len(table),
+        extra_table_params=extra_table_params,
     )

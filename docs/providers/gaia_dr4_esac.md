@@ -829,6 +829,75 @@ Result: G 137 rows (44257 bytes), BP 122 (37982), RP 122 (38077). Check in
 TOPCAT on `aa_and_transit_BP.vot`: `25.3373 - 2.5*log10(flux) - mag` is
 0.005961 to 0.005962 (BP: official minus processing zero point).
 
+## Period and epoch
+
+**Only from this archive.** Period and epoch must come from the provider of
+the light curve (agreed 2026-12-10); a caller may take them from VSX or
+elsewhere, but this plugin never does. The archive's light-curve files carry
+none (AA And's `EPOCH_PHOTOMETRY` file: only provenance and PhotCal PARAMs),
+so they come from the archive's `gaiadr4.vari_*` tables and are written into
+the issued light curve, at fetch, as TABLE PARAMs:
+
+- `period` (`double`, `d`, UCD `src.var;time.period`);
+- `epoch` (`double`, `d`, UCD `time.epoch`, `ref="ts"`): in the frame of the
+  time column, BJD(TCB) - 2455197.5, as the archive gives it (as in
+  `gaia_dr3_veb`). `volightcurve` resolves it through the TIMESYS
+  (`get_epoch_jd()`);
+- eclipsing binaries only: `primary_eclipse_phase` (UCD `time.phase`).
+
+Each PARAM's DESCRIPTION names the table and column and what the epoch
+means. Search rows stay without them (`provides_catalog_epoch_period` is
+False).
+
+**Switched off for now:** `PROVIDE_PERIOD_EPOCH = False` in `config.py`
+(agreed 2026-12-10). The query is written as if the tables were indexed: one
+query per source, `vari_summary` LEFT JOIN the six tables. Today only
+`vari_rrlyrae.source_id` is indexed (TAP_SCHEMA, 2026-12-10). For AA And the
+query took 53.0 s; a first try returned nothing after 62.5 s (the server
+stops at about 60 s). Other measured runs: RR Lyrae 9475350690324992, 58.8 s;
+LPV 180847367597649536, 35.1 s; the whole AA And transit G fetch with it,
+85.6 s. Switch on when the archive indexes these tables. With it on, each
+fetch (each of a source's four rows) runs the query again.
+
+**Which table.** The first, in this order (agreed 2026-12-10, the order of
+the Gaia DR3 AIP plugin), whose `vari_summary` flag `in_vari_*` is set and
+which has a period:
+
+| Table | `period` | `epoch` (meaning) |
+|---|---|---|
+| `vari_rrlyrae` | `pf`; `p1_o` when `pf` is empty | `epoch_g` / `epoch_bp` / `epoch_rp` per band: maximum of the model closest to the first observation |
+| `vari_cepheid` | `pf`; `p1_o` when `pf` is empty | as RR Lyrae |
+| `vari_eclipsing_binary` | `1 / frequency` | `reference_time`: reference time of the geometric model fit, **not** an eclipse time; `primary_eclipse_phase` = `derived_primary_ecl_phase` (primary minimum = epoch + phase x period, not computed by us) |
+| `vari_long_period_variable` | `1 / model_phot_frequency[0]`: the column is an array of Fourier components with harmonics, the first is taken (agreed 2026-12-10; for 180847367597649536 it is `[0.0011601235940768807, 0.0023202471881537613]`, the second exactly twice the first) | `model_reference_time` (model phase reference) |
+| `vari_planetary_transit` | `transit_period` | `transit_reference_time`: a mid-transit |
+| `vari_compact_companion` | `period` | `t0_g` / `t0_bp` / `t0_rp` per band: light-curve model reference time |
+
+The CCD sampling (G) takes the G epoch. A band without its own epoch gets the
+period only; it never takes another band's epoch. No period, no PARAMs. Not
+used: `vari_rotation_modulation` and `vari_short_timescale` (no epoch).
+
+**Time frame, confirmed** in the Gaia DR4 data model
+(`https://gea.esac.esa.int/archive/documentation/GDR4/Gaia_archive/chap_datamodel/sec_dm_variability/`,
+read 2026-12-10): every epoch column above is "Time[Barycentric JD in TCB −
+2 455 197.5 (day)]", the same as `g_obs_time`, `bp_obs_time`, `af_obs_time`
+and `sm_obs_time` (`.../sec_dm_photometry/ssec_dm_epoch_photometry.html` and
+`ssec_dm_epoch_photometry_ccd.html`).
+
+**AA And, ready for TOPCAT**: the plugin's query (`config.adql_period_epoch`;
+it ran in the AA And fetch above, 2026-12-10; an equivalent hand-written form
+took 53.0 s):
+
+```sql
+SELECT vs.source_id, vs.in_vari_rrlyrae, vs.in_vari_cepheid, vs.in_vari_eclipsing_binary, vs.in_vari_long_period_variable, vs.in_vari_planetary_transit, vs.in_vari_compact_companion, rr.pf AS rr_pf, rr.p1_o AS rr_p1_o, rr.epoch_g AS rr_epoch_g, rr.epoch_bp AS rr_epoch_bp, rr.epoch_rp AS rr_epoch_rp, cep.pf AS cep_pf, cep.p1_o AS cep_p1_o, cep.epoch_g AS cep_epoch_g, cep.epoch_bp AS cep_epoch_bp, cep.epoch_rp AS cep_epoch_rp, eb.frequency AS eb_frequency, eb.reference_time AS eb_reference_time, eb.derived_primary_ecl_phase AS eb_derived_primary_ecl_phase, lpv.model_phot_frequency AS lpv_model_phot_frequency, lpv.model_reference_time AS lpv_model_reference_time, pt.transit_period AS pt_transit_period, pt.transit_reference_time AS pt_transit_reference_time, cc.period AS cc_period, cc.t0_g AS cc_t0_g, cc.t0_bp AS cc_t0_bp, cc.t0_rp AS cc_t0_rp FROM gaiadr4.vari_summary AS vs LEFT JOIN gaiadr4.vari_rrlyrae AS rr ON vs.source_id = rr.source_id LEFT JOIN gaiadr4.vari_cepheid AS cep ON vs.source_id = cep.source_id LEFT JOIN gaiadr4.vari_eclipsing_binary AS eb ON vs.source_id = eb.source_id LEFT JOIN gaiadr4.vari_long_period_variable AS lpv ON vs.source_id = lpv.source_id LEFT JOIN gaiadr4.vari_planetary_transit AS pt ON vs.source_id = pt.source_id LEFT JOIN gaiadr4.vari_compact_companion AS cc ON vs.source_id = cc.source_id WHERE vs.source_id = 1936512041221649536
+```
+
+Result: `in_vari_eclipsing_binary` true, the other flags false;
+`eb_frequency` 1.0694082782374803, `eb_reference_time` 2794.818232693547,
+`eb_derived_primary_ecl_phase` 0.24807417; everything else empty. Issued
+(transit G, switch on): `period` 0.9350965579283957 d, `epoch`
+2794.818232693547 (JD 2457992.3182326937, TCB), `primary_eclipse_phase`
+0.24807417392730713.
+
 ## Cache and refresh
 
 None (`supports_force_refresh=False`, `supports_cache_purge=False`). Every

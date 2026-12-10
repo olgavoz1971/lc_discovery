@@ -18,6 +18,7 @@ from lc_discovery.lc_key import decode_lc_key
 from lc_discovery.providers.gaia_dr4_esac import config, datalink
 from lc_discovery.providers.gaia_dr4_esac.catalog import map_source_table_to_catalog, merge_cone_details
 from lc_discovery.providers.gaia_dr4_esac.fetch_metadata import flatten_ccd_product, issue_transit_band
+from lc_discovery.providers.gaia_dr4_esac.period_epoch import pick_period_epoch, period_epoch_params
 from lc_discovery.shared import gaia_dr3_source_id as dr3_ids
 from lc_discovery.shared.gaia_dr4_source_id import format_gaia_source_name, parse_gaia_source_id
 from lc_discovery.simbad import SimbadResolveResult
@@ -86,6 +87,17 @@ class GaiaDr4EsacProvider(MissionLightcurveProvider):
         "24.7747), so flux converted to magnitude is mag + 0.0036 (G), + 0.0060 "
         "(BP), + 0 (RP); the issued file says so - see "
         "docs/providers/gaia_dr4_esac/gaia_dr4_photometric_calibration.md.\n"
+        "Period and epoch: only from this archive's own variability tables "
+        "(gaiadr4.vari_rrlyrae, vari_cepheid, vari_eclipsing_binary, "
+        "vari_long_period_variable, vari_planetary_transit, "
+        "vari_compact_companion, in that priority), written at fetch as "
+        "TABLE PARAMs period and epoch (epoch in the time column's frame, per "
+        "band where the archive has one; eclipsing binaries also get "
+        "primary_eclipse_phase). "
+        + ("Switched ON. " if config.PROVIDE_PERIOD_EPOCH else
+           "Currently SWITCHED OFF (config.PROVIDE_PERIOD_EPOCH): the tables "
+           "are not indexed yet and the query takes about a minute. ")
+        + "Never taken from another catalogue.\n"
         "Reference: TO CONFIRM.\n"
         "Search row columns: distance_arcsec (0 for an id or name lookup; "
         "in a cone, at J2017.5 or at centre_epoch), ra_deg and dec_deg (J2017.5), object_name, "
@@ -272,7 +284,12 @@ class GaiaDr4EsacProvider(MissionLightcurveProvider):
             logger.info("%s fetch source_id=%s sampling=%s band=%s", self.display_name, source_id, sampling, band_code)
             raw_bytes = datalink.fetch_product_bytes(source_id, config.RETRIEVAL_TYPE_EPOCH_PHOTOMETRY)
             return issue_transit_band(
-                raw_bytes, source_id=source_id, band_code=band_code, ra_deg=ra_deg, dec_deg=dec_deg
+                raw_bytes,
+                source_id=source_id,
+                band_code=band_code,
+                ra_deg=ra_deg,
+                dec_deg=dec_deg,
+                extra_table_params=self._period_epoch_params(source_id, band_code),
             )
 
         logger.info("%s fetch source_id=%s sampling=%s", self.display_name, source_id, sampling)
@@ -282,7 +299,38 @@ class GaiaDr4EsacProvider(MissionLightcurveProvider):
             source_id=source_id,
             ra_deg=ra_deg,
             dec_deg=dec_deg,
+            extra_table_params=self._period_epoch_params(source_id, "G"),
         )
+
+    def _period_epoch_params(self, source_id, band_code: str) -> list[dict]:
+        """Reads the archive's period and epoch for one band, when switched on.
+
+        Only with ``config.PROVIDE_PERIOD_EPOCH`` (hard-coded, currently False:
+        the tables are not indexed yet and the query takes about a minute).
+
+        Args:
+            source_id: Gaia DR4 source identifier.
+            band_code (str): ``G``, ``BP`` or ``RP`` (``G`` for the CCD sampling).
+
+        Returns:
+            list[dict]: TABLE PARAMs ``period``, ``epoch`` and any extra; empty
+            when switched off or when the archive has no period for the source.
+        """
+        if not config.PROVIDE_PERIOD_EPOCH:
+            return []
+        rows = run_tap_sync_query(
+            config.TAP_URL, config.adql_period_epoch(source_id), dialect=config.TAP_QUERY_DIALECT
+        )
+        choice = pick_period_epoch(rows[0] if len(rows) else None, band_code=band_code)
+        if choice is None:
+            logger.info("%s source_id=%s: the archive has no period", self.display_name, source_id)
+        else:
+            logger.info(
+                "%s source_id=%s band=%s period=%s d (%s.%s) epoch=%s (%s)",
+                self.display_name, source_id, band_code, choice.period_days, choice.source.table,
+                choice.period_column, choice.epoch, choice.epoch_column,
+            )
+        return period_epoch_params(choice)
 
     def _cone_search(
         self,

@@ -225,6 +225,122 @@ N_POINTS_ESTIMATE_COLUMNS = {
     (SAMPLING_TRANSIT, "RP"): "num_selected_rp",
 }
 
+# Period and epoch (period_epoch.py). Only the Gaia DR4 archive's own values:
+# the light-curve files carry none, so they come from the gaiadr4.vari_*
+# tables of the same archive, written into the issued file as TABLE PARAMs
+# period and epoch (epoch with ref to the TIMESYS, as gaia_dr3_veb does).
+#
+# Hard-coded switch: read them at all? Currently False (agreed 2026-12-10):
+# the query is written as if the tables were indexed (one query per source,
+# vari_summary LEFT JOIN the tables below), but today source_id is indexed in
+# vari_rrlyrae only (TAP_SCHEMA, 2026-12-10), and the query took 53.0 s for
+# AA And, a first try 62.5 s without a result (the server's limit is about
+# 60 s). Turn on when the archive indexes these tables.
+PROVIDE_PERIOD_EPOCH = False
+# TIMESYS ID the volightcurve writer gives the issued light curve.
+ISSUED_TIMESYS_ID = "ts"
+
+
+@dataclass(frozen=True)
+class PeriodEpochSource:
+    """One gaiadr4.vari_* table that gives a period and an epoch.
+
+    Time frames, units and meanings: Gaia DR4 data model
+    (https://gea.esac.esa.int/archive/documentation/GDR4/Gaia_archive/chap_datamodel/sec_dm_variability/,
+    read 2026-12-10). Every epoch column there is "Time[Barycentric JD in TCB
+    - 2 455 197.5 (day)]", the frame of the light curves' obs_time columns.
+    """
+
+    key: str  # column alias prefix in adql_period_epoch
+    table: str
+    summary_flag: str  # gaiadr4.vari_summary membership flag
+    period_columns: tuple[str, ...]  # in days, tried in order
+    frequency_column: str | None  # in 1/days, period = 1 / value (first element of an array)
+    epoch_columns: tuple[tuple[str, str], ...]  # (band code or "*", column)
+    epoch_meaning: str
+    period_note: str = ""
+    extra_params: tuple[tuple[str, str, str, str], ...] = ()  # (PARAM name, column, ucd, description)
+
+    def alias(self, column: str) -> str:
+        """Column alias in the query result."""
+        return f"{self.key}_{column}"
+
+    def epoch_column(self, band_code: str) -> str | None:
+        """Epoch column for a band (G, BP, RP), or ``None``."""
+        by_band = dict(self.epoch_columns)
+        return by_band.get(band_code) or by_band.get("*")
+
+    def columns(self) -> tuple[str, ...]:
+        """Every archive column the query reads from this table."""
+        names = list(self.period_columns)
+        if self.frequency_column:
+            names.append(self.frequency_column)
+        names += [column for _band, column in self.epoch_columns]
+        names += [column for _name, column, _ucd, _description in self.extra_params]
+        return tuple(dict.fromkeys(names))
+
+
+# Priority order (agreed 2026-12-10, the order of the Gaia DR3 AIP plugin):
+# the first table the source is in, with a period, wins.
+PERIOD_EPOCH_SOURCES = (
+    PeriodEpochSource(
+        "rr", "gaiadr4.vari_rrlyrae", "in_vari_rrlyrae",
+        period_columns=("pf", "p1_o"), frequency_column=None,
+        epoch_columns=(("G", "epoch_g"), ("BP", "epoch_bp"), ("RP", "epoch_rp")),
+        epoch_meaning="time of the maximum of the light-curve model in this band closest to the first observation.",
+        period_note="pf: fundamental mode; p1_o: first overtone, used when pf is empty.",
+    ),
+    PeriodEpochSource(
+        "cep", "gaiadr4.vari_cepheid", "in_vari_cepheid",
+        period_columns=("pf", "p1_o"), frequency_column=None,
+        epoch_columns=(("G", "epoch_g"), ("BP", "epoch_bp"), ("RP", "epoch_rp")),
+        epoch_meaning="time of the maximum of the light-curve model in this band closest to the first observation.",
+        period_note="pf: fundamental mode; p1_o: first overtone, used when pf is empty.",
+    ),
+    PeriodEpochSource(
+        "eb", "gaiadr4.vari_eclipsing_binary", "in_vari_eclipsing_binary",
+        period_columns=(), frequency_column="frequency",
+        epoch_columns=(("*", "reference_time"),),
+        epoch_meaning=(
+            "reference time of the geometric model fit, the time the model phases refer to; "
+            "NOT an eclipse time. The primary eclipse is at phase primary_eclipse_phase "
+            "from it (PARAM primary_eclipse_phase)."
+        ),
+        period_note="frequency of the geometric model of the light curve.",
+        extra_params=(
+            (
+                "primary_eclipse_phase", "derived_primary_ecl_phase", "time.phase",
+                "Gaia DR4 archive, gaiadr4.vari_eclipsing_binary.derived_primary_ecl_phase: "
+                "phase of the geometrically deepest point of the primary eclipse, with respect "
+                "to the epoch PARAM (reference_time). Primary minimum = epoch + phase x period.",
+            ),
+        ),
+    ),
+    PeriodEpochSource(
+        "lpv", "gaiadr4.vari_long_period_variable", "in_vari_long_period_variable",
+        period_columns=(), frequency_column="model_phot_frequency",
+        epoch_columns=(("*", "model_reference_time"),),
+        epoch_meaning="reference time of the Fourier series models (phases refer to it); not a maximum.",
+        period_note=(
+            "model_phot_frequency is an array (the Fourier components, including "
+            "harmonics); its FIRST element is used (agreed 2026-12-10)."
+        ),
+    ),
+    PeriodEpochSource(
+        "pt", "gaiadr4.vari_planetary_transit", "in_vari_planetary_transit",
+        period_columns=("transit_period",), frequency_column=None,
+        epoch_columns=(("*", "transit_reference_time"),),
+        epoch_meaning="a mid-transit time, chosen near the mean of the observing epochs.",
+    ),
+    PeriodEpochSource(
+        "cc", "gaiadr4.vari_compact_companion", "in_vari_compact_companion",
+        period_columns=("period",), frequency_column=None,
+        epoch_columns=(("G", "t0_g"), ("BP", "t0_bp"), ("RP", "t0_rp")),
+        epoch_meaning="reference time of the light-curve model in this band.",
+        period_note="orbital period.",
+    ),
+)
+
 FIELD_SAMPLING = "sampling"
 CATALOG_EXTRA_COLUMNS = (CatalogExtraColumn(field=FIELD_SAMPLING, header="Sampling", width=90),)
 
@@ -415,6 +531,32 @@ def adql_vari_summary_of_sources(source_ids) -> str:
     """
     columns = ", ".join(N_POINTS_ESTIMATE_COLUMNS.values())
     return f"SELECT source_id, {columns} FROM {VARI_SUMMARY_TABLE} WHERE source_id IN ({_id_list(source_ids)})"
+
+
+def adql_period_epoch(source_id: int | str) -> str:
+    """Builds ADQL for every period and epoch the archive has for one source.
+
+    ``vari_summary`` LEFT JOIN each table of ``PERIOD_EPOCH_SOURCES`` on
+    ``source_id``; columns are aliased ``<key>_<column>``. Written as if the
+    tables were indexed; see ``PROVIDE_PERIOD_EPOCH`` for today's speed.
+
+    Args:
+        source_id (int or str): Gaia DR4 source identifier.
+
+    Returns:
+        str: Complete ADQL query string.
+    """
+    sid = int(source_id)
+    selected = ["vs.source_id"] + [f"vs.{source.summary_flag}" for source in PERIOD_EPOCH_SOURCES]
+    joins = []
+    for source in PERIOD_EPOCH_SOURCES:
+        selected += [f"{source.key}.{column} AS {source.alias(column)}" for column in source.columns()]
+        joins.append(f"LEFT JOIN {source.table} AS {source.key} ON vs.source_id = {source.key}.source_id")
+    return (
+        f"SELECT {', '.join(selected)} FROM {VARI_SUMMARY_TABLE} AS vs "
+        + " ".join(joins)
+        + f" WHERE vs.source_id = {sid}"
+    )
 
 
 def adql_dr4_matches_of_dr3_source(dr3_source_id: int | str) -> str:
