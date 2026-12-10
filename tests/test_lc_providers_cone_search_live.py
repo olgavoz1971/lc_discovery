@@ -59,6 +59,10 @@ def test_cone_search_by_coordinates(mission_id: str):
             f"({CONE_RA_DEG}, {CONE_DEC_DEG}), got {len(catalog)}"
         )
         assert set(catalog["filter_name"]) == {"Gaia G", "Gaia BP", "Gaia RP"}
+    elif mission_id == "aavso_aid":
+        # AA And itself is in VSX with an AUID and has AAVSO V observations.
+        assert set(catalog["object_name"]) == {"AA And"}
+        assert "AAVSO V" in set(catalog["filter_name"])
     else:
         assert len(catalog) == 0, (
             f"{provider.display_name}: expected no rows at the test field, got {len(catalog)}"

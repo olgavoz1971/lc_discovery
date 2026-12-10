@@ -58,6 +58,14 @@ MISSION_FILTERS: dict[str, tuple[str, tuple[str, ...]]] = {
         "OGLE V and I (Bessell V and I)",
         ("Generic/Bessell.V", "Generic/Bessell.I"),
     ),
+    "AAVSO_AID_SPECTRAL": (
+        "AAVSO bands with a filter id in the plugin's band map (Bessell U, B, V, R, I; SDSS u, g, r, i, z)",
+        (
+            "Generic/Bessell.U", "Generic/Bessell.B", "Generic/Bessell.V", "Generic/Bessell.R",
+            "Generic/Bessell.I", "SLOAN/SDSS.u", "SLOAN/SDSS.g", "SLOAN/SDSS.r", "SLOAN/SDSS.i",
+            "SLOAN/SDSS.z",
+        ),
+    ),
 }
 
 # mission constant -> wavelength ranges (angstrom) given by the maintainer, not in filters.main

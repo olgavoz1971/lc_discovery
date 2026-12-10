@@ -135,6 +135,9 @@ def test_simple_declared_values():
 
 def test_every_mission_declares_optical_waveband():
     for mission_id, mission in _missions().items():
+        if mission_id == "aavso_aid":  # the AAVSO band list includes J, H and K
+            assert mission.coverage.waveband == ("Optical", "Infrared")
+            continue
         assert mission.coverage.waveband == ("Optical",), mission_id
 
 

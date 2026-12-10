@@ -36,6 +36,8 @@ Search kinds: cone (`ra_deg`, `dec_deg`, `radius_arcsec`), name (`object_name`),
 
 Cone option `centre_epoch` (Julian year, default `None`): the epoch of the cone centre's coordinates. A mission whose `description` mentions `centre_epoch` (today `gaia_dr4_esac`) then moves its catalogue positions to that epoch before applying the radius, so a high proper-motion star is still found (Barnard's star is 181" from its J2000.0 position at Gaia DR4's J2017.5). Other missions ignore it. **It makes the query slower**: the search cone is widened by up to about 10.5"/yr times the epoch difference, and every source in it is propagated. Leave it `None` unless the epoch is known and a nearby high proper-motion star matters; with a wide radius it is mostly a waste of time.
 
+`aavso_aid` (AAVSO International Database): its **search downloads all observations of the star** to list the bands, because AAVSO has no metadata-only request. Most stars take about a second; heavily observed stars take tens of seconds and hundreds of MB (SS Cyg: 182 MB, 34 s). If the user only needs a period of time, pass the MJD window: it is sent to the server, and the rows then describe that window only. Its cone search is limited to 1 arcmin. Its times are Julian Dates as the observers submitted them, with unknown time scale and reference position (`TIMESYS` `UNKNOWN`); tell the user before timing analyses that need better than about 10 minutes.
+
 ## Finding an object (advice, not a fixed algorithm)
 
 A user gives a name such as `AA And`. Suggested order for each mission:

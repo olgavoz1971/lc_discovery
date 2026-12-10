@@ -349,6 +349,7 @@ Missions with a local product cache today:
 | `tess` | MAST FITS in the Lightkurve cache | Yes |
 | `kepler_k2` | MAST FITS in the Lightkurve cache | Yes |
 | `gaia_dr3_aip` | Prefetched epoch JSON per Gaia source (all bands) | Yes; removes all bands of that source |
+| `aavso_aid` | Stored VSX `api.delim` answer per star and time window (all bands), and per band when fetch downloaded one band | Yes; removes the star answer and the band answer of the key |
 
 ---
 

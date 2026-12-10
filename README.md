@@ -171,7 +171,8 @@ same key downloads the product again. Returns `True` when a file was
 deleted and `False` when none was cached.
 
 Only missions with `supports_cache_purge` keep a local product cache (today
-`tess` and `kepler_k2`: the MAST FITS file in the Lightkurve cache). For any other mission
+`tess` and `kepler_k2`: the MAST FITS file in the Lightkurve cache; `gaia_dr3_aip`; and
+`aavso_aid`: the stored VSX answer of one star). For any other mission
 it raises `ValueError`. `fetch(lc_key, force_refresh=True)` is purge and
 download in one call.
 
@@ -385,6 +386,7 @@ describes the plugin layout.
 Each file under `docs/providers/` expands the schema for one mission. Empty
 sections stay empty until that provider is reviewed.
 
+- [AAVSO International Database](docs/providers/aavso_aid.md) (`aavso_aid`)
 - [ASAS-SN](docs/providers/asassn.md) (`asassn`)
 - [Gaia DR3 AIP](docs/providers/gaia_dr3_aip.md) (`gaia_dr3_aip`, hidden)
 - [Gaia DR3 ARI](docs/providers/gaia_dr3_ari.md) (`gaia_dr3_ari`, hidden)
