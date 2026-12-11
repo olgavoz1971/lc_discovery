@@ -110,6 +110,16 @@ timescale. This value indicates clients cannot transform the times reliably.") a
 [refposition](http://www.ivoa.net/rdf/refposition) (2019-03-15: "The times cannot be
 transformed to a different reference position reliably.").
 
+**Reading the times.** Astropy has no `unknown` time scale, so `Time(..., scale="unknown")`
+fails. `volightcurve` (`get_observation_times`) reads the declared `UNKNOWN` as Astropy's
+`local` scale, which Astropy defines as "meant for free-running clocks or simulation times
+(i.e., to represent a time without a properly defined scale). This means it cannot be
+converted to any other time scale, and arithmetic is possible only with Time instances with
+scale `local` and with TimeDelta instances with scale `local` or None." (Astropy 8.0.3
+documentation, Time Scale section). The times can be plotted, subtracted and folded with a
+period, but not converted to UTC, TDB or a barycentric time; `time_problems()` says so. A
+caller that builds an Astropy `Time` itself should do the same: `UNKNOWN` to `local`.
+
 ### 3.2 Columns
 
 | Column | Issued as | UCD | Unit |

@@ -233,6 +233,9 @@ def test_issued_votable_keeps_all_columns_and_states_unknown_time(offline):
     volc = read_lightcurve(io.BytesIO(payload), filename="aavso.vot", strict=True)
     assert (volc.timesys.timescale, volc.timesys.refposition) == ("UNKNOWN", "UNKNOWN")
     assert float(volc.timesys.timeorigin) == 0.0
+    times = volc.get_observation_times()  # volightcurve reads UNKNOWN as Astropy 'local'
+    assert times.scale == "local" and times.jd[0] == pytest.approx(2460300.26667)
+    assert any("declared UNKNOWN" in text for text in volc.time_problems())
     assert volc.get_mag_colnames() == ["mag"]
     photcal = volc.photdms["mag"].photcal
     assert photcal.photometry_filter.filter_id is None
