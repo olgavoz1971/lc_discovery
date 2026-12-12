@@ -1,14 +1,21 @@
-"""Resolves a variable star name through the AAVSO VSX index.
+"""Finds variable stars in the AAVSO VSX index, by name or by position.
 
-VSX gives the position and basic variability data of one object. It gives no list of
-other names: those exist only on the HTML detail page and are not read here. Use it when
-Simbad cannot resolve a name (for example ``TCP J23580961+5502508``) or is unreachable.
+VSX gives the position and basic variability data of an object (type, period, epoch,
+magnitude range). It gives no list of other names: those exist only on the HTML detail page
+and are not read here. Use ``resolve_vsx`` when Simbad cannot resolve a name (for example
+``TCP J23580961+5502508``) or is unreachable; use ``search_vsx_cone`` when only a position is
+known, or to check that a name gave the expected star.
 
 Notes:
-    * Endpoint: ``https://vsx.aavso.org/index.php?view=api.object&ident=<name>``. It answers
-      with XML (JSON is unreliable). An unknown name gives an empty ``<VSXObject/>``.
+    * Endpoints: ``https://vsx.aavso.org/index.php?view=api.object&ident=<name>`` (one
+      object) and ``view=api.list&ra=<deg>&dec=<deg>&radius=<deg>`` (objects in a cone; the
+      radius is in degrees). Both answer with XML (JSON is unreliable). An unknown name gives
+      an empty ``<VSXObject/>``; an empty cone gives an empty ``<VSXObjects>``.
     * The server has bot protection: send one request at a time and do not loop over long
       lists. No contact address is sent.
+    * The epoch carries no time-system label in these answers. The VSX detail page labels
+      it HJD (AA And, OID 55, on 2026-12-12: "Epoch 14 Aug 2002 (HJD 2452500.73)"; the API
+      gave ``<Epoch>2452500.73</Epoch>``). The value is passed on unchanged.
 """
 
 from __future__ import annotations
@@ -17,7 +24,9 @@ import logging
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
+import astropy.units as u
 import requests
+from astropy.coordinates import SkyCoord
 
 logger = logging.getLogger(__name__)
 
@@ -144,3 +153,129 @@ def resolve_vsx(identifier: str) -> VsxObject:
     response.raise_for_status()
     logger.debug("VSX answered %d bytes for %r", len(response.content), identifier)
     return parse_vsx_xml(identifier, response.text)
+
+
+def parse_vsx_list(xml_text: str) -> list[VsxObject]:
+    """Parses the answer of the VSX ``api.list`` view.
+
+    Args:
+        xml_text: Response body (``<VSXObjects>`` with ``<VSXObject>`` children).
+
+    Returns:
+        The records, in the order of the answer (not sorted by distance).
+
+    Raises:
+        ValueError: If the text is not a ``<VSXObjects>`` document or a record is incomplete.
+    """
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as error:
+        raise ValueError(f"VSX list answer is not XML: {error}") from error
+    if root.tag != "VSXObjects":
+        raise ValueError(f"VSX list answer has unexpected root <{root.tag}>")
+    return [
+        parse_vsx_xml("cone search", ET.tostring(child, encoding="unicode"))
+        for child in root
+        if child.tag == "VSXObject"
+    ]
+
+
+@dataclass(frozen=True)
+class VsxConeMatch:
+    """One VSX object found by ``search_vsx_cone``.
+
+    Attributes:
+        star: The VSX record.
+        separation_arcsec: Distance of its VSX J2000 position from the cone centre, arcsec.
+    """
+
+    star: VsxObject
+    separation_arcsec: float
+
+
+def vsx_separation_arcsec(ra_deg: float, dec_deg: float, star: VsxObject) -> float:
+    """Distance of a VSX object from a position.
+
+    Both positions are taken as ICRS; VSX gives J2000 positions (``RA2000``,
+    ``Declination2000``). Proper motion is not applied.
+
+    Args:
+        ra_deg: Right ascension, degrees.
+        dec_deg: Declination, degrees.
+        star: VSX record.
+
+    Returns:
+        Angular separation in arcseconds.
+    """
+    centre = SkyCoord(float(ra_deg) * u.deg, float(dec_deg) * u.deg)
+    other = SkyCoord(star.ra_deg * u.deg, star.dec_deg * u.deg)
+    return float(centre.separation(other).arcsec)
+
+
+def matches_in_cone(
+    stars: list[VsxObject], ra_deg: float, dec_deg: float, radius_arcsec: float
+) -> list[VsxConeMatch]:
+    """Keeps the VSX objects inside a cone, nearest first.
+
+    ``api.list`` may list objects a little outside the radius it was given, and does not
+    sort them; this does both.
+
+    Args:
+        stars: Records, for example from ``parse_vsx_list``.
+        ra_deg: Cone centre right ascension, degrees.
+        dec_deg: Cone centre declination, degrees.
+        radius_arcsec: Cone radius, arcseconds.
+
+    Returns:
+        The records within ``radius_arcsec``, nearest first.
+    """
+    found = [
+        VsxConeMatch(star=star, separation_arcsec=vsx_separation_arcsec(ra_deg, dec_deg, star))
+        for star in stars
+    ]
+    inside = [match for match in found if match.separation_arcsec <= radius_arcsec]
+    return sorted(inside, key=lambda match: match.separation_arcsec)
+
+
+def search_vsx_cone(ra_deg: float, dec_deg: float, radius_arcsec: float) -> list[VsxConeMatch]:
+    """Asks VSX for the variable stars in a cone.
+
+    One ``api.list`` request. Ask for a small cone (arcseconds to a few arcminutes): the
+    server has bot protection.
+
+    Args:
+        ra_deg: Cone centre right ascension (ICRS / J2000), degrees.
+        dec_deg: Cone centre declination, degrees.
+        radius_arcsec: Cone radius, arcseconds; must be positive.
+
+    Returns:
+        The VSX objects within the radius, nearest first (possibly empty).
+
+    Raises:
+        ValueError: If the radius is not positive, or the answer cannot be read (for
+            example an HTML page instead of XML).
+        requests.HTTPError: If the server answers with an error status.
+        requests.RequestException: If the server does not answer.
+    """
+    radius = float(radius_arcsec)
+    if not radius > 0:
+        raise ValueError(f"VSX cone radius must be positive, got {radius_arcsec!r} arcsec")
+    response = requests.get(
+        VSX_URL,
+        params={
+            "view": "api.list",
+            "ra": repr(float(ra_deg)),
+            "dec": repr(float(dec_deg)),
+            "radius": repr(radius / 3600.0),
+        },
+        headers={"User-Agent": USER_AGENT},
+        timeout=TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    content_type = (response.headers.get("Content-Type") or "").lower()
+    if not content_type.startswith("text/xml"):
+        raise ValueError(
+            f"VSX cone answer is not XML (Content-Type {content_type or 'missing'})"
+        )
+    logger.debug("VSX answered %d bytes for a cone at (%s, %s)", len(response.content), ra_deg, dec_deg)
+    return matches_in_cone(parse_vsx_list(response.text), ra_deg, dec_deg, radius)

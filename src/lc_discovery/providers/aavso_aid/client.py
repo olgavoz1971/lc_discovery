@@ -3,7 +3,8 @@
 Three views of ``https://vsx.aavso.org/index.php``: ``api.object`` (one star),
 ``api.list`` (stars in a cone) and ``api.delim`` (observations). Requests are sent one at a
 time, at least ``MIN_SECONDS_BETWEEN_REQUESTS`` apart, because the server has bot protection.
-This module only fetches text; parsing lives in ``observations.py`` and ``vsx.py``.
+This module only fetches text; parsing lives in ``observations.py`` and ``lc_discovery.vsx``
+(``parse_vsx_xml``, ``parse_vsx_list``).
 """
 
 from __future__ import annotations
@@ -11,13 +12,12 @@ from __future__ import annotations
 import logging
 import threading
 import time
-import xml.etree.ElementTree as ET
 
 import requests
 
 from lc_discovery.errors import ProviderResponseFormatError, ProviderUnavailableError
 from lc_discovery.providers.aavso_aid import config
-from lc_discovery.vsx import VsxNotResolvedError, VsxObject, parse_vsx_xml
+from lc_discovery.vsx import VsxNotResolvedError, VsxObject, parse_vsx_list, parse_vsx_xml
 
 logger = logging.getLogger(__name__)
 
@@ -116,31 +116,6 @@ def fetch_object(identifier: str) -> VsxObject | None:
         raise ProviderResponseFormatError(
             f"{config.DISPLAY_NAME}: {exc}", url=response.url or config.VSX_URL, cause=exc
         ) from exc
-
-
-def parse_vsx_list(xml_text: str) -> list[VsxObject]:
-    """Parses the answer of the VSX ``api.list`` view.
-
-    Args:
-        xml_text (str): Response body (``<VSXObjects>`` with ``<VSXObject>`` children).
-
-    Returns:
-        list[VsxObject]: The records, in the order of the answer.
-
-    Raises:
-        ValueError: When the text is not a ``<VSXObjects>`` document or a record is incomplete.
-    """
-    try:
-        root = ET.fromstring(xml_text)
-    except ET.ParseError as exc:
-        raise ValueError(f"VSX list answer is not XML: {exc}") from exc
-    if root.tag != "VSXObjects":
-        raise ValueError(f"VSX list answer has unexpected root <{root.tag}>")
-    return [
-        parse_vsx_xml("cone search", ET.tostring(child, encoding="unicode"))
-        for child in root
-        if child.tag == "VSXObject"
-    ]
 
 
 def fetch_cone(ra_deg: float, dec_deg: float, radius_deg: float) -> list[VsxObject]:

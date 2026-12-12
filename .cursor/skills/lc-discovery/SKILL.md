@@ -65,9 +65,12 @@ Some variable stars have a designation Simbad cannot resolve (for example `TCP J
 
 ```bash
 python scripts/vsx_resolve.py "TCP J23580961+5502508"   # prints the VSX record as JSON
+python scripts/vsx_resolve.py --ra 346.34517 --dec 47.67631 --radius 10   # VSX objects in a cone
 ```
 
 What it does: one request to `https://vsx.aavso.org/index.php?view=api.object&ident=<name>`, XML answer, returns the VSX name, J2000 position, variability type, period, epoch and magnitude range. An unknown name raises `VsxNotResolvedError`; tell the user the name is not in VSX either and stop, do not guess a position.
+
+With `--ra`, `--dec` and `--radius` (arcseconds) it sends one `view=api.list` request instead and prints every VSX object inside the radius, nearest first, with its separation (`lc_discovery.vsx.search_vsx_cone`). Use it when you have a position, or to check that a name gave the star at the expected position. Several objects: show them with their separations and ask; none: say so, do not widen the radius silently.
 
 Then continue like this:
 1. **Get a Simbad name from the position.** Run `find_simbad_objects(ra, dec, radius_arcsec=5)` from `scripts/simbad_resolve.py` (or your own Simbad cone search) at the VSX RA and Dec; the mirror rule of "Simbad mirrors" applies to it too. It returns every object inside the radius, nearest first, with separations, main ids and identifier lists; it fails if there is none, or if there are more than `max_candidates` (reduce the radius). Take the `main_id` and the identifier list of the chosen object. For the example the answer is `Gaia DR3 1993876650919517440`.
@@ -116,7 +119,7 @@ The package issues a calibrated, self-describing light curve. Read its metadata 
 When the user asks for a folded (phase) light curve, you need a period and, for a phase zero point, an epoch.
 
 1. **Look in the fetched VOTable first.** Some products carry the table PARAMs `period` (unit `d`, UCD `src.var;time.period`) and `epoch` (UCD `time.epoch`). Where they come from depends on the mission (for example ASAS-SN reads them from its own copy of the VSX data, Gaia from the variability tables, TESS only for the TARS author). An empty or zero epoch means "not given".
-2. **If the period is missing, look it up in VSX.** Use `scripts/vsx_resolve.py` (section "Variable stars that Simbad does not know" above): `period_days`, `epoch_jd` and `variability_type` are in its record. Do not invent a period, and do not estimate one from the data unless the user asks for it. If VSX has no period either, tell the user and ask.
+2. **If the period is missing, look it up in VSX.** Use `scripts/vsx_resolve.py` (section "Variable stars that Simbad does not know" above), by name or by position (`--ra --dec --radius`): `period_days`, `epoch_jd` and `variability_type` are in its record. Do not invent a period, and do not estimate one from the data unless the user asks for it. If VSX has no period either, tell the user and ask.
 3. **The epoch is optional.** Without it, fold with an arbitrary zero point (for example the first observation) and say so.
 4. **ALWAYS tell the user explicitly where each element came from**: "period 0.9 d from the VOTable (author TARS)", "epoch from VSX, JD 24xxxxx, VSX type EA", or "epoch not available; zero phase is the first point". If the values differ between sources, show both and say which one you used and why.
 5. **Time system of the epoch.** VSX documents its epoch as HJD (VizieR B/vsx), but old entries come from the GCVS and old papers in JD, some papers use BJD, and the VSX web service returns a bare number with no label. Take the time system of the light curve from its `TIMESYS` (see "Respect the metadata of the product"), convert the VSX epoch to that convention with `astropy.time`, and tell the user the assumption ("VSX epoch, documented as HJD, treated as the same system as the light curve"). The difference between HJD, BJD and JD is at most about 8 minutes: irrelevant for a plot, relevant for precise timing.

@@ -176,6 +176,32 @@ Only missions with `supports_cache_purge` keep a local product cache (today
 it raises `ValueError`. `fetch(lc_key, force_refresh=True)` is purge and
 download in one call.
 
+### VSX lookups: `lc_discovery.vsx`
+
+A host application may ask the AAVSO VSX index directly, outside the mission
+plugins, for example to get a period and epoch for folding. Import from
+`lc_discovery.vsx`:
+
+- `resolve_vsx(name)` returns one `VsxObject` (one `view=api.object` request).
+  An unknown name raises `VsxNotResolvedError`.
+- `search_vsx_cone(ra_deg, dec_deg, radius_arcsec)` returns the VSX objects in a
+  cone as `VsxConeMatch` (`star`, `separation_arcsec`), nearest first, only those
+  inside the radius; an empty list when there is none (one `view=api.list`
+  request). A radius that is not positive, or an answer that is not XML, raises
+  `ValueError`.
+
+`VsxObject` gives the VSX name, OID, AUID, J2000 position, variability type,
+`period_days`, `epoch_jd`, magnitude range, spectral type and the detail page URL.
+Missing values are `None`. Network failures are raised as `requests` exceptions.
+
+The epoch is a bare number: the API gives no time-system label. The VSX detail page
+labels it HJD (AA And, OID 55, on 2026-12-12: "Epoch 14 Aug 2002 (HJD 2452500.73)",
+API `<Epoch>2452500.73</Epoch>`), but old entries can be JD or BJD. The package does
+not convert it; say which time system you assume.
+
+The VSX server has bot protection: one request at a time, and no loops over long
+lists. Positions are J2000 without proper motion; allow for it with the radius.
+
 ## Why `fetch` does not return an Astropy Table or VOTableFile
 
 An astronomer asking for “the Astropy VOTable” usually means one of two
@@ -217,7 +243,7 @@ votable = parse(io.BytesIO(payload))
 
 `scripts/` holds small helpers that are not public API and are not imported by the package.
 `scripts/vsx_resolve.py` finds a variable star in the AAVSO VSX index when Simbad cannot
-resolve its name (a thin command line over `lc_discovery.vsx.resolve_vsx`, which a host application may also call). `scripts/simbad_resolve.py` resolves a name, or lists the objects around a
+resolve its name (a thin command line over `lc_discovery.vsx.resolve_vsx` and `search_vsx_cone`, which a host application may also call, see "VSX lookups" above). `scripts/simbad_resolve.py` resolves a name, or lists the objects around a
 position, in Simbad and returns what `archive_id_from_identifiers` needs (extra `scripts`, needs
 `astroquery`). The Simbad helper does not choose a mirror: the caller gives `--server` (or sets `Simbad.server`) and a wall-clock limit, as described in the `lc-discovery` skill, section "Simbad mirrors". The skill describes when and how to use the helpers.
 
