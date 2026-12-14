@@ -46,10 +46,25 @@ TIMEORIGIN_MJD = 2400000.5
 AB_REFERENCE_FLUX_JY = 3631.0
 MAG_SYSTEM = "AB"
 
-MIN_PSF_QF_PERFECT = 0.9
-MIN_PSF_FLUX = 0.0
+# Detection-table default for a missing number (MAST, PS1 Detection table fields: Default
+# Value -999). Only this value marks a flux or error as missing: a negative flux is a
+# measurement (a faint source with noise) and is kept.
+MISSING_VALUE = -999.0
 
-DETECTION_PHOTOMETRY_TYPE = "PSF"
+# Quality cuts, one per flux: a flux that fails its cut is an empty cell, and a row is
+# removed only when every flux is empty. psfQfPerfect (PSF-weighted fraction of fully
+# unmasked pixels) is a PSF-fit quantity, so it cuts the PSF flux only.
+MIN_PSF_QF_PERFECT = 0.9
+
+# Detection-table fluxes issued, each with its error, all in Jy (MAST PS1 Detection
+# table fields): (output column, TAP flux column, TAP error column).
+DETECTION_FLUXES = (
+    ("psf_flux", "psfFlux", "psfFluxErr"),
+    ("ap_flux", "apFlux", "apFluxErr"),
+    ("kron_flux", "kronFlux", "kronFluxErr"),
+)
+
+DETECTION_PHOTOMETRY_TYPE = "PSF, aperture and Kron"
 LOOKUP_ASSOCIATION_MAX_ARCSEC = 5.0
 COOSYS_EPOCH_DECIMAL_PLACES = 1
 
@@ -225,7 +240,11 @@ def adql_detection_lightcurve(*, obj_id: int, filter_name: str) -> str:
     """Builds ADQL for epoch photometry in one filter with mean-object epoch.
 
     Joins ``MeanObjectView`` so ``epochMean`` (MJD) is returned alongside
-    detection epochs in one TAP request.
+    detection epochs in one TAP request. A detection is returned when at least one
+    of its PSF, aperture or Kron fluxes passes its cut (``DETECTION_FLUXES``): it is
+    not the missing value ``MISSING_VALUE``, and for the PSF flux ``psfQfPerfect`` is
+    at least ``MIN_PSF_QF_PERFECT``. A negative flux passes. The cuts per flux are
+    applied again when the VOTable is written.
 
     Args:
         obj_id (int): Pan-STARRS mean object identifier.
@@ -237,12 +256,13 @@ def adql_detection_lightcurve(*, obj_id: int, filter_name: str) -> str:
     ftype = adql_escape_string(str(filter_name).strip().lower())
     return (
         f"SELECT d.objID, d.obsTime, d.psfFlux, d.psfFluxErr, d.psfQfPerfect, "
-        f"m.epochMean "
+        f"d.apFlux, d.apFluxErr, d.kronFlux, d.kronFluxErr, m.epochMean "
         f"FROM {DETECTION_TABLE} AS d "
         f"NATURAL JOIN {FILTER_TABLE} AS f "
         f"INNER JOIN {MEAN_OBJECT_VIEW} AS m ON d.objID = m.objID "
         f"WHERE d.objID = {int(obj_id)} AND f.filterType = '{ftype}' "
-        f"AND d.psfFlux > {MIN_PSF_FLUX} AND d.psfQfPerfect >= {MIN_PSF_QF_PERFECT} "
+        f"AND ((d.psfFlux <> {MISSING_VALUE} AND d.psfQfPerfect >= {MIN_PSF_QF_PERFECT}) "
+        f"OR d.apFlux <> {MISSING_VALUE} OR d.kronFlux <> {MISSING_VALUE}) "
         f"ORDER BY d.obsTime"
     )
 

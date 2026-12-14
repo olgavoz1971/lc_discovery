@@ -29,9 +29,16 @@ def votable_from_detections(
 ) -> bytes:
     """Writes one Pan-STARRS1 filter as a calibrated VOTable, through ``volightcurve``.
 
-    A row is removed when time or flux is missing. A missing flux error stays
-    an empty cell. Flux numbers stay in Jy. The provider hands the core the table,
-    the time system, the coordinate system and one calibration; the core writes the XML.
+    Three fluxes are issued, each with its error and its own photcal group:
+    ``psf_flux``, ``ap_flux`` and ``kron_flux`` (``config.DETECTION_FLUXES``), in Jy as
+    downloaded. Each flux has its own cut: it must not be missing (empty, or the PS1
+    default ``config.MISSING_VALUE``, -999), and the PSF flux also needs
+    ``psfQfPerfect`` at least ``config.MIN_PSF_QF_PERFECT``. A negative flux is a
+    measurement and is kept. A flux that fails its cut is an empty cell, and so is its
+    error. A row is removed only when the time is missing or every flux is empty, so an
+    epoch with an aperture flux but no usable PSF flux is kept. A missing error (empty
+    or -999) is an empty cell. The provider hands the core the table, the time system, the coordinate
+    system and the calibrations; the core writes the XML.
 
     Args:
         detection_table (astropy.table.Table): TAP detection rows for one filter.
@@ -53,17 +60,38 @@ def votable_from_detections(
         )
     band = config.band_spec_for_filter_name(filter_name)
     columns = {str(name).lower(): str(name) for name in detection_table.colnames}
-    for logical in ("obstime", "psfflux", "psffluxerr"):
-        if logical not in columns:
+    required = ["obsTime", "psfQfPerfect"]
+    for _out, flux, error in config.DETECTION_FLUXES:
+        required += [flux, error]
+    for logical in required:
+        if logical.lower() not in columns:
             raise ValueError(f"{config.DISPLAY_NAME}: detection table missing column {logical}.")
     coosys_epoch = coosys_epoch_year_from_detection_table(detection_table, column_map=columns)
-    kept: list[tuple[str, str, str]] = []
+
+    def column(row, name):
+        return row[columns[name.lower()]]
+
+    kept: list[tuple[float, dict[str, tuple[float, float]]]] = []
     for row in detection_table:
-        time_text = _number(row[columns["obstime"]])
-        flux_text = _number(row[columns["psfflux"]])
-        if time_text == "" or flux_text == "":
+        time_value = _value(column(row, "obsTime"))
+        if time_value is None:
             continue
-        kept.append((time_text, flux_text, _number(row[columns["psffluxerr"]])))
+        psf_quality = _value(column(row, "psfQfPerfect"))
+        cells: dict[str, tuple[float, float]] = {}
+        for out_name, flux, error in config.DETECTION_FLUXES:
+            flux_value = _value(column(row, flux))
+            passes = flux_value is not None and flux_value != config.MISSING_VALUE
+            if passes and flux == "psfFlux":
+                passes = psf_quality is not None and psf_quality >= config.MIN_PSF_QF_PERFECT
+            if not passes:
+                cells[out_name] = (np.nan, np.nan)
+                continue
+            error_value = _value(column(row, error))
+            if error_value is None or error_value == config.MISSING_VALUE:
+                error_value = np.nan
+            cells[out_name] = (flux_value, error_value)
+        if any(np.isfinite(flux_value) for flux_value, _err in cells.values()):
+            kept.append((time_value, cells))
     if not kept:
         raise ValueError(
             f"{config.DISPLAY_NAME}: no epochs with time and flux for objID={obj_id} "
@@ -76,33 +104,26 @@ def votable_from_detections(
         filter_name=band.filter_name,
     )
     out = Table()
-    out["obs_time"] = np.array([row[0] for row in kept], dtype=float)
+    out["obs_time"] = np.array([time_value for time_value, _cells in kept], dtype=float)
     out["obs_time"].unit = "d"
     out["obs_time"].info.meta = {"ucd": "time.epoch"}
-    out["psf_flux"] = np.array([row[1] for row in kept], dtype=float)
-    out["psf_flux"].unit = "Jy"
-    out["psf_flux"].info.meta = {"ucd": "phot.flux;em.opt"}
-    out["psf_flux_error"] = np.ma.masked_invalid(
-        np.array([float(row[2]) if row[2] != "" else np.nan for row in kept], dtype=float)
-    )
-    out["psf_flux_error"].unit = "Jy"
-    out["psf_flux_error"].info.meta = {"ucd": "stat.error;phot.flux"}
+    photdms = {}
+    for out_name, _flux, _error in config.DETECTION_FLUXES:
+        error_name = f"{out_name}_error"
+        out[out_name] = np.ma.masked_invalid(
+            np.array([cells[out_name][0] for _t, cells in kept], dtype=float)
+        )
+        out[out_name].unit = "Jy"
+        out[out_name].info.meta = {"ucd": "phot.flux;em.opt"}
+        out[error_name] = np.ma.masked_invalid(
+            np.array([cells[out_name][1] for _t, cells in kept], dtype=float)
+        )
+        out[error_name].unit = "Jy"
+        out[error_name].info.meta = {"ucd": "stat.error;phot.flux"}
+        calibration = _calibration(band)  # one photcal group per flux and its error
+        photdms[out_name] = calibration
+        photdms[error_name] = calibration
 
-    photometry_filter = PhotometryFilter(
-        filter_id=band.filter_identifier,
-        name=band.filter_name,
-        spectral_location=(band.effective_wavelength_angstrom * u.AA).to(u.m),
-    )
-    calibration = PhotDM(
-        photcal=PhotCal(
-            zp_flux=config.AB_REFERENCE_FLUX_JY,
-            zp_flux_unit="Jy",
-            zp_mag=0.0,
-            zp_mag_unit="mag",
-            mag_sys=config.MAG_SYSTEM,
-        ),
-        photometry_filter=photometry_filter,
-    )
     buffer = io.BytesIO()
     write_vo_lightcurve(
         buffer,
@@ -120,7 +141,7 @@ def votable_from_detections(
         publication_id=config.PUBLICATION_BIBCODE,
         facility_name=config.FACILITY_NAME,
         instrument_name=config.INSTRUMENT_NAME,
-        photdms={"psf_flux": calibration, "psf_flux_error": calibration},
+        photdms=photdms,
     )
     logger.info(
         "%s issued obj_id=%s filter=%s n_rows=%s",
@@ -130,6 +151,45 @@ def votable_from_detections(
         len(kept),
     )
     return buffer.getvalue()
+
+
+def _calibration(band: config.Ps1BandSpec) -> PhotDM:
+    """Builds the AB calibration of one PS1 band (``config.AB_REFERENCE_FLUX_JY``).
+
+    Args:
+        band (config.Ps1BandSpec): Band specification.
+
+    Returns:
+        PhotDM: Filter and photcal for one flux and its error.
+    """
+    photometry_filter = PhotometryFilter(
+        filter_id=band.filter_identifier,
+        name=band.filter_name,
+        spectral_location=(band.effective_wavelength_angstrom * u.AA).to(u.m),
+    )
+    return PhotDM(
+        photcal=PhotCal(
+            zp_flux=config.AB_REFERENCE_FLUX_JY,
+            zp_flux_unit="Jy",
+            zp_mag=0.0,
+            zp_mag_unit="mag",
+            mag_sys=config.MAG_SYSTEM,
+        ),
+        photometry_filter=photometry_filter,
+    )
+
+
+def _value(value) -> float | None:
+    """Returns one finite table cell as a float, or ``None`` when it is missing.
+
+    Args:
+        value: Table cell.
+
+    Returns:
+        float or None: The number, or ``None`` for an empty, masked or non-finite cell.
+    """
+    text = _number(value)
+    return float(text) if text else None
 
 
 def _number(value) -> str:

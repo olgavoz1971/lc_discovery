@@ -34,16 +34,19 @@ One mean-object row becomes one catalogue row per filter `g`, `r`, `i`, `z`, `y`
 One TAP query for the catalogue `objID` and filter:
 
 ```sql
-SELECT d.objID, d.obsTime, d.psfFlux, d.psfFluxErr, d.psfQfPerfect, m.epochMean
+SELECT d.objID, d.obsTime, d.psfFlux, d.psfFluxErr, d.psfQfPerfect,
+       d.apFlux, d.apFluxErr, d.kronFlux, d.kronFluxErr, m.epochMean
 FROM dbo.Detection AS d
 NATURAL JOIN dbo.Filter AS f
 INNER JOIN dbo.MeanObjectView AS m ON d.objID = m.objID
 WHERE d.objID = <obj_id>
   AND f.filterType = '<filter>'
-  AND d.psfFlux > 0.0
-  AND d.psfQfPerfect >= 0.9
+  AND ((d.psfFlux <> -999.0 AND d.psfQfPerfect >= 0.9)
+       OR d.apFlux <> -999.0 OR d.kronFlux <> -999.0)
 ORDER BY d.obsTime
 ```
+
+A detection is returned when at least one of its three fluxes passes its cut. Only `-999` marks a flux as missing: a negative flux is a measurement (a faint source with noise) and passes. `psfQfPerfect` (PSF-weighted fraction of fully unmasked pixels) is a PSF-fit quantity, so it cuts the PSF flux only. The Detection table has no magnitude column. All three fluxes and their errors are in Janskys, and the default value of a missing number is `-999` (MAST, "PS1 Detection table fields", https://outerspace.stsci.edu/display/PANSTARRS/PS1+Detection+table+fields).
 
 `obsTime` is MJD. `epochMean` is the mean detection epoch in MJD. It is the coordinate epoch (`COOSYS`), not a folding epoch. There is no folding `epoch` parameter.
 
@@ -53,10 +56,11 @@ The time scale is TAI and the reference position is topocentric. That comes from
 
 The TAP result is a table of detections, not a light-curve VOTable. The issued product is one VOTable for the selected filter.
 
-- Columns: `obsTime` becomes `obs_time`, `psfFlux` becomes `psf_flux`, `psfFluxErr` becomes `psf_flux_error`.
-- A row is removed when `obsTime` is missing, or when `psfFlux` is missing. This table has no magnitude column. A missing `psfFluxErr` does not remove the row; that cell stays empty and shares the photcal.
+- Columns: `obsTime` becomes `obs_time`; `psfFlux`, `apFlux` and `kronFlux` become `psf_flux`, `ap_flux` and `kron_flux`; their errors `psfFluxErr`, `apFluxErr` and `kronFluxErr` become `psf_flux_error`, `ap_flux_error` and `kron_flux_error`.
+- The cuts are applied again per flux: a flux must not be empty or `-999`, and the PSF flux also needs `psfQfPerfect` at least `0.9`. A negative flux is kept. A flux that fails its cut is an empty cell, and so is its error. A row is removed only when `obsTime` is missing or all three fluxes are empty, so an epoch with an aperture or Kron flux but no usable PSF flux is kept.
+- A missing error (empty or `-999`) is an empty cell; it does not remove the row.
 - `obs_time` stays in MJD. `TIMESYS` time origin is `2400000.5`, timescale `tai`, reference position `TOPOCENTER`.
-- `psf_flux` and `psf_flux_error` keep the downloaded numbers. The unit is `Jy`. One photcal group: magnitude system AB, flux zero point `3631` Jy, magnitude zero point `0.0` mag. Filter identifiers and effective wavelengths:
+- The fluxes and errors keep the downloaded numbers. The unit is `Jy`. Each flux and its error share one photcal group, so the file has three: magnitude system AB, flux zero point `3631` Jy, magnitude zero point `0.0` mag, the filter identifier and its name (`g`, `r`, `i`, `z`, `y`). The AB system and its 3631 Jy zero point are cited in `config.py`. Filter identifiers and effective wavelengths:
 
 | Filter | Identifier | Wavelength |
 | --- | --- | --- |

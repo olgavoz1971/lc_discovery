@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import re
 
+import numpy as np
 import pytest
 from astropy.table import Table
 
@@ -16,6 +17,20 @@ from lc_discovery.providers.panstarrs1_dr2.fetch_metadata import votable_from_de
 from lc_discovery.providers.panstarrs1_dr2.mean_object_catalog import map_mean_object_table_to_catalog
 from lc_discovery.providers.panstarrs1_dr2.provider import Panstarrs1Dr2Provider
 from lc_discovery.providers.panstarrs1_dr2.ps1_names import format_ps1_object_name, parse_ps1_obj_id
+
+
+def _detections(columns: dict) -> Table:
+    """A TAP detection table: the given columns plus the ones they leave out.
+
+    An aperture or Kron flux (and error) left out is empty, so only the PSF flux counts;
+    a left-out ``psfQfPerfect`` is 1.0 (passes the PSF cut).
+    """
+    n = len(columns["obsTime"])
+    full = dict(columns)
+    full.setdefault("psfQfPerfect", [1.0] * n)
+    for name in ("apFlux", "apFluxErr", "kronFlux", "kronFluxErr"):
+        full.setdefault(name, [float("nan")] * n)
+    return Table(full)
 
 
 @pytest.fixture
@@ -123,7 +138,7 @@ def test_votable_from_detections_keeps_missing_flux_error():
 
     epoch_mean_mjd = 58000.0
     expected_coosys = round(Time(epoch_mean_mjd, format="mjd").decimalyear, 1)
-    det = Table(
+    det = _detections(
         {
             "obsTime": [58000.1, 58001.2, float("nan")],
             "psfFlux": [1e-3, 1.1e-3, 1e-3],
@@ -246,7 +261,7 @@ def test_search_catalog_cone_mocked(monkeypatch, provider):
 
 def test_fetch_lightcurve_mocked(monkeypatch, provider):
     """Fetch runs detection TAP and builds VOLightCurve."""
-    det = Table(
+    det = _detections(
         {
             "obsTime": [58000.5],
             "psfFlux": [2e-3],
@@ -286,7 +301,7 @@ def test_fetch_lightcurve_mocked(monkeypatch, provider):
 def test_detection_description_uses_psf_and_obj_id_only():
     """objID label matches format_ps1_object_name; PSF type comes from config."""
     text = config.detection_lightcurve_description(obj_id=165243463579570976, filter_name="z")
-    assert "PSF photometry" in text
+    assert "PSF, aperture and Kron photometry" in text
     assert "PS1 165243463579570976" in text
     assert "objID 165243463579570976" in text
     assert "filter=z" in text
@@ -295,7 +310,7 @@ def test_detection_description_uses_psf_and_obj_id_only():
 
 def test_issued_title_is_object_label_and_filter():
     """The table name is the object label and the filter."""
-    det = Table(
+    det = _detections(
         {
             "obsTime": [58000.5],
             "psfFlux": [2e-3],
@@ -317,8 +332,8 @@ def test_issued_title_is_object_label_and_filter():
 
 
 def test_issued_through_the_core_declares_the_whole_calibration_in_vounits():
-    """The core writes TIMESYS, one photcal group with wavelength in metres, and VOTable 1.4."""
-    detections = Table(
+    """The core writes TIMESYS, one photcal group per flux with wavelength in metres, VOTable 1.4."""
+    detections = _detections(
         {
             "obsTime": [55436.5, 55436.6],
             "psfFlux": [3.5e-4, 3.6e-4],
@@ -331,10 +346,102 @@ def test_issued_through_the_core_declares_the_whole_calibration_in_vounits():
     )
     xml = payload.decode("utf-8")
     assert 'version="1.4"' in xml
-    assert xml.count("<GROUP ") == 1
+    assert xml.count("<GROUP ") == 3  # psf_flux, ap_flux, kron_flux, each with its error
     assert 'value="PAN-STARRS/PS1.i"' in xml
     # PhotDM name (short label) next to the identifier: "i", not "PAN-STARRS/PS1.i".
     assert re.search(r'<PARAM [^>]*name="filterName"[^>]*value="i"', xml)
     assert "Angstrom" not in xml
     assert 'name="effectiveWavelength"' in xml
     assert 'timeorigin="2400000.5"' in xml
+
+
+def test_adql_returns_a_detection_when_any_flux_passes_its_cut():
+    """PSF, aperture and Kron fluxes are selected; psfQfPerfect cuts the PSF flux only."""
+    adql = config.adql_detection_lightcurve(obj_id=999, filter_name="g")
+    for column in ("d.apFlux", "d.apFluxErr", "d.kronFlux", "d.kronFluxErr"):
+        assert column in adql
+    assert (
+        "AND ((d.psfFlux <> -999.0 AND d.psfQfPerfect >= 0.9) "
+        "OR d.apFlux <> -999.0 OR d.kronFlux <> -999.0)"
+    ) in adql
+
+
+def _cells(payload: bytes) -> list[dict]:
+    """Rows of an issued VOTable as dicts; an empty cell is ``None``."""
+    from astropy.io.votable import parse
+
+    table = parse(io.BytesIO(payload)).get_first_table().to_table()
+    rows = []
+    for row in table:
+        rows.append(
+            {
+                name: (None if np.ma.is_masked(row[name]) else float(row[name]))
+                for name in table.colnames
+            }
+        )
+    return rows
+
+
+def test_each_flux_has_its_own_cut_and_a_row_needs_only_one():
+    """An epoch without a usable PSF flux is kept for its aperture or Kron flux.
+
+    Only -999 (the PS1 default) is missing; a negative flux is a measurement and stays.
+    """
+    nan = float("nan")
+    det = _detections(
+        {
+            "obsTime": [58000.1, 58000.2, 58000.3, 58000.4, 58000.5],
+            # row 1: PSF fails psfQfPerfect; row 2: PSF -999; row 3: all -999;
+            # row 4: negative PSF and aperture fluxes
+            "psfFlux": [1e-3, 1.1e-3, -999.0, -999.0, -2e-5],
+            "psfFluxErr": [1e-4, 1e-4, -999.0, -999.0, 3e-5],
+            "psfQfPerfect": [0.95, 0.5, 0.0, 0.0, 0.95],
+            "apFlux": [1.2e-3, 1.0e-3, -999.0, -999.0, -1e-5],
+            "apFluxErr": [2e-4, -999.0, -999.0, -999.0, 2e-5],
+            "kronFlux": [1.3e-3, nan, 1.05e-3, -999.0, -999.0],
+            "kronFluxErr": [3e-4, nan, 1.5e-4, -999.0, -999.0],
+            "epochMean": [58000.0] * 5,
+        }
+    )
+    rows = _cells(
+        votable_from_detections(det, obj_id=999, filter_name="g", ra_deg=10.0, dec_deg=20.0)
+    )
+    assert [row["obs_time"] for row in rows] == [58000.1, 58000.2, 58000.3, 58000.5]
+    assert (rows[0]["psf_flux"], rows[0]["ap_flux"], rows[0]["kron_flux"]) == (1e-3, 1.2e-3, 1.3e-3)
+    # The PSF flux failed psfQfPerfect: flux and error are empty; the aperture flux is kept
+    # with its -999 error left empty.
+    assert (rows[1]["psf_flux"], rows[1]["psf_flux_error"]) == (None, None)
+    assert (rows[1]["ap_flux"], rows[1]["ap_flux_error"]) == (1.0e-3, None)
+    assert rows[1]["kron_flux"] is None
+    assert (rows[2]["psf_flux"], rows[2]["ap_flux"]) == (None, None)
+    assert (rows[2]["kron_flux"], rows[2]["kron_flux_error"]) == (1.05e-3, 1.5e-4)
+    # Negative fluxes are measurements: kept with their errors; the -999 Kron flux is empty.
+    assert (rows[3]["psf_flux"], rows[3]["psf_flux_error"]) == (-2e-5, 3e-5)
+    assert (rows[3]["ap_flux"], rows[3]["ap_flux_error"]) == (-1e-5, 2e-5)
+    assert (rows[3]["kron_flux"], rows[3]["kron_flux_error"]) == (None, None)
+
+
+def test_each_flux_has_its_own_calibration_group():
+    """Three photcal groups, each shared by one flux and its error, same AB calibration."""
+    det = _detections(
+        {
+            "obsTime": [58000.1],
+            "psfFlux": [1e-3],
+            "psfFluxErr": [1e-4],
+            "apFlux": [1.1e-3],
+            "apFluxErr": [1e-4],
+            "kronFlux": [1.2e-3],
+            "kronFluxErr": [1e-4],
+            "epochMean": [58000.0],
+        }
+    )
+    volc = load_issued(
+        votable_from_detections(det, obj_id=999, filter_name="g", ra_deg=10.0, dec_deg=20.0)
+    )
+    groups = []
+    for flux in ("psf_flux", "ap_flux", "kron_flux"):
+        photcal = volc.photdms[flux].photcal
+        assert volc.photdms[f"{flux}_error"].photcal is photcal
+        assert float(photcal.zp_flux.value) == pytest.approx(3631.0)
+        groups.append(photcal)
+    assert len({id(group) for group in groups}) == 3
