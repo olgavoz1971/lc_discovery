@@ -13,6 +13,16 @@ Notes:
       an empty ``<VSXObject/>``; an empty cone gives an empty ``<VSXObjects>``.
     * The server has bot protection: send one request at a time and do not loop over long
       lists. No contact address is sent.
+    * A trailing colon marks an uncertain value: "A colon ( : ) after the variability type
+      -or any other field- means the value/classification is uncertain." (AAVSO manual for
+      submitting data on VSX, Gonzalez Carballo et al., last modified 2018-11-05, list of
+      variability-type conventions, https://vsx.aavso.org/_images/Manual.pdf). VSX sends it
+      in the API too (AT2025abao, Nova M31 2025-10a, on 2026-12-14:
+      ``<Epoch>2460983:</Epoch>``). The number is kept, with ``epoch_uncertain`` or
+      ``period_uncertain`` set, and the text as VSX wrote it.
+    * Only the name, OID and coordinates are required. An optional number that cannot be
+      read (period, epoch) is ``None``, with its text kept and a warning logged: many stars
+      are not periodic, and a field the parser does not understand must not lose the star.
     * The epoch carries no time-system label in these answers. The VSX detail page labels
       it HJD (AA And, OID 55, on 2026-12-12: "Epoch 14 Aug 2002 (HJD 2452500.73)"; the API
       gave ``<Epoch>2452500.73</Epoch>``). The value is passed on unchanged.
@@ -59,6 +69,10 @@ class VsxObject:
         spectral_type: Spectral type, if present.
         constellation: Constellation abbreviation, if present.
         detail_url: VSX detail page of the object.
+        period_text: The period exactly as VSX wrote it, if present.
+        epoch_text: The epoch exactly as VSX wrote it, if present.
+        period_uncertain: VSX marked the period uncertain (trailing colon).
+        epoch_uncertain: VSX marked the epoch uncertain (trailing colon).
     """
 
     name: str
@@ -74,6 +88,10 @@ class VsxObject:
     spectral_type: str | None
     constellation: str | None
     detail_url: str
+    period_text: str | None = None
+    epoch_text: str | None = None
+    period_uncertain: bool = False
+    epoch_uncertain: bool = False
 
 
 def parse_vsx_xml(identifier: str, xml_text: str) -> VsxObject:
@@ -109,9 +127,29 @@ def parse_vsx_xml(identifier: str, xml_text: str) -> VsxObject:
         value = text(tag)
         return None if value is None else float(value)
 
-    oid, ra, dec, name = text("OID"), number("RA2000"), number("Declination2000"), text("Name")
+    def optional_number(tag: str) -> tuple[float | None, bool]:
+        """Reads an optional number; a trailing colon marks it uncertain (module notes)."""
+        value = text(tag)
+        if value is None:
+            return None, False
+        uncertain = value.endswith(":")
+        try:
+            return float(value.rstrip(":").strip()), uncertain
+        except ValueError:
+            logger.warning(
+                "VSX record for %r: %s %r is not a number; it is left out", identifier, tag, value
+            )
+            return None, uncertain
+
+    try:
+        ra, dec = number("RA2000"), number("Declination2000")
+    except ValueError as error:
+        raise ValueError(f"VSX record for {identifier!r} has unreadable coordinates: {error}") from error
+    oid, name = text("OID"), text("Name")
     if oid is None or ra is None or dec is None or name is None:
         raise ValueError(f"VSX record for {identifier!r} lacks name, OID or coordinates")
+    period, period_uncertain = optional_number("Period")
+    epoch, epoch_uncertain = optional_number("Epoch")
     return VsxObject(
         name=name,
         oid=oid,
@@ -119,13 +157,17 @@ def parse_vsx_xml(identifier: str, xml_text: str) -> VsxObject:
         ra_deg=ra,
         dec_deg=dec,
         variability_type=text("VariabilityType"),
-        period_days=number("Period"),
-        epoch_jd=number("Epoch"),
+        period_days=period,
+        epoch_jd=epoch,
         max_mag=text("MaxMag"),
         min_mag=text("MinMag"),
         spectral_type=text("SpectralType"),
         constellation=text("Constellation"),
         detail_url=f"{VSX_URL}?view=detail.top&oid={oid}",
+        period_text=text("Period"),
+        epoch_text=text("Epoch"),
+        period_uncertain=period_uncertain,
+        epoch_uncertain=epoch_uncertain,
     )
 
 

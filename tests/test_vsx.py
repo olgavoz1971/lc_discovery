@@ -39,6 +39,7 @@ def test_bad_answers_fail_explicitly():
 # Recorded answers in tests/data/vsx (fetched 2026-12-12 from https://vsx.aavso.org/index.php):
 # * vsx_object_aaand.xml: view=api.object, ident=AA And.
 # * vsx_list_aaand_cone.xml: view=api.list, ra=346.34517, dec=47.67631, radius=0.01.
+# * vsx_object_at2025abao.xml (fetched 2026-12-14): view=api.object, ident=AT2025abao.
 from pathlib import Path
 
 import requests
@@ -121,3 +122,35 @@ def test_search_vsx_cone_refuses_html_and_bad_radius(monkeypatch):
         vsx_resolve.search_vsx_cone(AA_AND_RA, AA_AND_DEC, 10.0)
     with pytest.raises(ValueError, match="positive"):
         vsx_resolve.search_vsx_cone(AA_AND_RA, AA_AND_DEC, 0.0)
+
+
+def test_uncertain_epoch_is_kept_and_marked():
+    """AT2025abao (Nova M31 2025-10a): VSX writes the epoch as ``2460983:`` (uncertain)."""
+    star = vsx_resolve.parse_vsx_xml(
+        "AT2025abao", (DATA / "vsx_object_at2025abao.xml").read_text()
+    )
+    assert (star.name, star.auid, star.oid) == ("Nova M31 2025-10a", "000-BQH-778", "10868159")
+    assert (star.ra_deg, star.dec_deg) == (9.7025, 40.76894)
+    assert star.epoch_jd == 2460983.0 and star.epoch_uncertain
+    assert star.epoch_text == "2460983:"
+    assert star.period_days is None and not star.period_uncertain and star.period_text is None
+
+
+def test_certain_values_are_not_marked():
+    star = vsx_resolve.parse_vsx_xml("AA And", (DATA / "vsx_object_aaand.xml").read_text())
+    assert not star.epoch_uncertain and not star.period_uncertain
+    assert star.period_text == "0.9350969"
+
+
+def test_unreadable_optional_number_does_not_lose_the_star(caplog):
+    """An optional field the parser cannot read is left out; the star stays."""
+    xml = SAMPLE.replace("<Period>0.05940</Period>", "<Period>0.0594 (2)</Period>")
+    star = vsx_resolve.parse_vsx_xml("x", xml)
+    assert star.name == "TCP J23580961+5502508" and star.auid == "000-BPL-357"
+    assert star.period_days is None and star.period_text == "0.0594 (2)"
+    assert "Period '0.0594 (2)' is not a number" in caplog.text
+
+
+def test_unreadable_coordinates_still_fail():
+    with pytest.raises(ValueError, match="unreadable coordinates"):
+        vsx_resolve.parse_vsx_xml("x", SAMPLE.replace("359.54012", "23:58:09.6"))
