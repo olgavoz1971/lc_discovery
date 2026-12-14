@@ -90,6 +90,7 @@ def votable_from_detections(
 
     photometry_filter = PhotometryFilter(
         filter_id=band.filter_identifier,
+        name=band.filter_name,
         spectral_location=(band.effective_wavelength_angstrom * u.AA).to(u.m),
     )
     calibration = PhotDM(

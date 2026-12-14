@@ -33,6 +33,16 @@ COOSYS_SYSTEM = "ICRS"
 COOSYS_EPOCH_FALLBACK = 2012.5
 TIMEORIGIN_MJD = 2400000.5
 
+# Calibration of Detection.psfFlux (Jy) on the AB system: m_AB = -2.5 log10(F / 3631 Jy).
+# - AB system and the 3631 Jy zero point: Tonry et al. 2012, ApJ 750, 99, section 1.1,
+#   Eq. (1): "Another magnitude system, heartily endorsed by Pan-STARRS1, is the "AB
+#   system"", "mAB(nu) = -2.5 log(f_nu / 3631 Jy)" (https://arxiv.org/abs/1203.0297).
+# - PS1 database units: Flewelling et al. 2020, ApJS 251, 7 (2020ApJS..251....7F),
+#   Table 23 (MeanObject: gMeanPSFMag unit "AB") and Table 27 (StackObjectAttributes:
+#   gPSFFlux unit "Jy") (https://arxiv.org/abs/1612.05243). That paper has no schema of
+#   the DR2 Detection table.
+# - Detection.psfFlux and psfFluxErr unit "Janskys": MAST, PS1 Detection table fields,
+#   https://outerspace.stsci.edu/display/PANSTARRS/PS1+Detection+table+fields
 AB_REFERENCE_FLUX_JY = 3631.0
 MAG_SYSTEM = "AB"
 

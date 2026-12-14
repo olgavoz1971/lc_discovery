@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 
 import pytest
 from astropy.table import Table
@@ -332,6 +333,8 @@ def test_issued_through_the_core_declares_the_whole_calibration_in_vounits():
     assert 'version="1.4"' in xml
     assert xml.count("<GROUP ") == 1
     assert 'value="PAN-STARRS/PS1.i"' in xml
+    # PhotDM name (short label) next to the identifier: "i", not "PAN-STARRS/PS1.i".
+    assert re.search(r'<PARAM [^>]*name="filterName"[^>]*value="i"', xml)
     assert "Angstrom" not in xml
     assert 'name="effectiveWavelength"' in xml
     assert 'timeorigin="2400000.5"' in xml
