@@ -166,6 +166,8 @@ def test_fetch_lightcurve_builds_mag_native_volc(monkeypatch, provider):
             "ccdid": [1, 1],
             "qid": [2, 2],
             "limitmag": [20.5, 20.4],
+            "exptime": [30.0, 30.0],
+            "airmass": [1.2, 1.3],
         }
     )
     epochs.attrs["irsa_fields"] = {
@@ -184,6 +186,8 @@ def test_fetch_lightcurve_builds_mag_native_volc(monkeypatch, provider):
             "ucd": "phot.mag;em.opt;stat.max;instr.sensitivity;obs.exposure",
             "unit": "mag",
         },
+        "exptime": {"datatype": "float", "ucd": "time.duration;obs.exposure", "unit": "s"},
+        "airmass": {"datatype": "float", "ucd": "obs.airMass"},
     }
     monkeypatch.setattr(
         "lc_discovery.providers.ztf.provider.query_objects_by_oid",
@@ -205,6 +209,16 @@ def test_fetch_lightcurve_builds_mag_native_volc(monkeypatch, provider):
     assert "catflag" in volc.colnames
     assert list(volc.table["oid"]) == [oid, oid]
     assert volc.photdms["mag_err"].photcal is volc.photdms["mag"].photcal
+    assert list(volc.table["exptime"]) == [30.0, 30.0]
+    assert list(volc.table["airmass"]) == pytest.approx([1.2, 1.3])
+    # The XML writer wraps long DESCRIPTION lines, even inside words: compare without spaces.
+    description = "".join(volc.table.meta["description"].split())
+    for text in (
+        "native ZTF photometric system",
+        "holds for a source with g - r = 0",
+        config.ZTF_RELEASE_NOTES_URL,
+    ):
+        assert "".join(text.split()) in description
 
 
 def test_limitmag_is_issued_without_the_photometric_words():
@@ -234,6 +248,8 @@ def test_issued_through_the_core_keeps_hex_cells_and_empty_errors():
             "ccdid": ["0x10", "0x10"],
             "qid": ["0x1", "0x1"],
             "limitmag": [20.5, 20.4],
+            "exptime": [30.0, 30.0],
+            "airmass": [1.2, 1.3],
         }
     )
     frame.attrs["irsa_fields"] = {
@@ -248,6 +264,8 @@ def test_issued_through_the_core_keeps_hex_cells_and_empty_errors():
         "ccdid": {"datatype": "unsignedByte", "ucd": "meta.id;instr.det"},
         "qid": {"datatype": "unsignedByte", "ucd": "meta.id"},
         "limitmag": {"datatype": "float", "ucd": "phot.mag;stat.max", "unit": "mag"},
+        "exptime": {"datatype": "float", "ucd": "time.duration;obs.exposure", "unit": "s"},
+        "airmass": {"datatype": "float", "ucd": "obs.airMass"},
     }
     payload = votable_from_epochs(frame, filtercode="zr", ra_deg=10.0, dec_deg=20.0)
     xml = payload.decode("utf-8")
@@ -277,6 +295,8 @@ def test_issued_keeps_a_unit_text_that_is_not_vounits_and_text_columns():
             "ccdid": [1],
             "qid": [2],
             "limitmag": [20.5],
+            "exptime": [30.0],
+            "airmass": [1.2],
         }
     )
     fields = {
@@ -291,6 +311,8 @@ def test_issued_keeps_a_unit_text_that_is_not_vounits_and_text_columns():
         "ccdid": {"datatype": "unsignedByte", "ucd": "meta.id;instr.det"},
         "qid": {"datatype": "unsignedByte", "ucd": "meta.id"},
         "limitmag": {"datatype": "float", "ucd": "phot.mag;stat.max", "unit": "mag"},
+        "exptime": {"datatype": "float", "ucd": "time.duration;obs.exposure", "unit": "s"},
+        "airmass": {"datatype": "float", "ucd": "obs.airMass"},
     }
     frame.attrs["irsa_fields"] = fields
     xml = votable_from_epochs(frame, filtercode="zr", ra_deg=None, dec_deg=None).decode("utf-8")

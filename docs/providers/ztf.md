@@ -48,3 +48,12 @@ The issued light curve keeps one time column: `hjd` when the download has it, ot
 `magerr` is written as `mag_err`. `catflags` is written as `catflag`. The other kept names are unchanged. The download is the IRSA VOTable. Each kept column copies the `ucd`, unit, datatype, and description from the IRSA FIELD of the source column. Those values are not set in this plugin. `hmjd` is not in that file, so a `hmjd` column has no UCD and no description unless IRSA supplies them.
 
 `mag` and `mag_err` share the photcal group. Filter identifiers are `Palomar/ZTF.g`, `Palomar/ZTF.r`, and `Palomar/ZTF.i`. Magnitude system AB, flux zero point `3631` Jy, magnitude zero point `0.0` mag.
+
+Kept columns: `oid`, `hjd` (or `hmjd`), `mag`, `mag_err`, `catflag`, `chi`, `sharp`, `field`, `ccdid`, `qid`, `limitmag`, `exptime`, `airmass`. `exptime` ("Exposure time from scheduler", s) and `airmass` ("Airmass at approximately the center of the focal plane at time of exposure") are kept for users who check trends; their declared UCDs (`time.duration;obs.exposure`, `obs.airMass`) keep them from being read as time, photometry or label columns.
+
+The light curve has no flux columns and no other magnitude. The ZTF public data release notes (https://irsa.ipac.caltech.edu/data/ZTF/docs/releases/ztf_release_notes_latest, Public Data Release 24, last updated 2026-01-21), Section 10:
+
+- Cautionary Note 7: "Lightcurves were constructed using exclusively measurements from the calibrated single-exposure PSF-fit-derived catalogs, not the aperture-based photometry catalogs."
+- Cautionary Note 12: "The lightcurve photometry measurements (mag values) already have their epoch-dependent photometric zeropoints applied (magzp column in returned metadata). All photometry is in the native ZTF photometric system. No color corrections are applied (or rather, zero color in the AB system is assumed). To transform photometry onto the AB (PS1) system, you will require knowledge of the source color in that system. The exact color used during initial photometric calibration against PS1 is defined by column pcolor and the color coefficient to transform to the PS1 system is given by column clrcoeff."
+
+So the declared AB calibration holds for a source with g − r = 0. The TABLE description of the issued file says so and cites the release notes. `magzp`, `magzprms`, `clrcoeff` and `clrcounc` are not kept, so the colour correction cannot be applied from the issued file.

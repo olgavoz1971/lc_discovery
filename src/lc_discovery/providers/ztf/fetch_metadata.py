@@ -37,6 +37,8 @@ _COLUMNS = (
     ("ccdid", "ccdid"),
     ("qid", "qid"),
     ("limitmag", "limitmag"),
+    ("exptime", "exptime"),
+    ("airmass", "airmass"),
 )
 _INTEGRAL_DATATYPES = {"long", "int", "short", "unsignedByte", "unsignedShort", "unsignedInt"}
 # VOTable datatype of the IRSA FIELD to the numpy type of the issued column.
@@ -66,7 +68,9 @@ def votable_from_epochs(
 
     Time is ``hjd`` when that column exists, otherwise ``hmjd``. A row is
     removed when time or magnitude is missing. A missing magnitude error stays
-    an empty cell.
+    an empty cell. ``exptime`` and ``airmass`` are kept for users who check trends.
+    The TABLE description says the magnitudes are in the native ZTF system
+    (``config.lightcurve_description``).
 
     Args:
         frame (pandas.DataFrame): Epoch table from ``ztfquery``.
@@ -153,6 +157,7 @@ def votable_from_epochs(
         refposition=config.ZTF_REFPOSITION,
         timescale=config.ZTF_TIMESCALE,
         timeorigin=timeorigin,
+        table_description=config.lightcurve_description(oid_text, band.filter_name),
         ra=None if ra_deg is None else float(ra_deg),
         dec=None if dec_deg is None else float(dec_deg),
         binary=False,

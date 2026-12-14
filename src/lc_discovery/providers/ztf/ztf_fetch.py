@@ -53,7 +53,7 @@ def fetch_photometry_by_oid(
     )
     try:
         url = lightcurve.build_url(ID=str(oid_int), FORMAT="votable")
-        response = requests.get(url, cookies={}, timeout=120)
+        response = requests.get(url, cookies={}, timeout=300)
         response.raise_for_status()
         frame = _frame_from_irsa_votable(response.content)
     except Exception as exc:

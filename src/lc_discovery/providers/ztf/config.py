@@ -152,6 +152,38 @@ def effective_lookup_association_arcsec(radius_arcsec: float | None) -> float:
     )
 
 
+# ZTF public data release notes, "ztf_release_notes_latest" (Public Data Release 24, last
+# updated 2026-01-21), Section 10, Cautionary Notes 7 and 12.
+ZTF_RELEASE_NOTES_URL = "https://irsa.ipac.caltech.edu/data/ZTF/docs/releases/ztf_release_notes_latest"
+
+
+def lightcurve_description(oid: int | str, filter_name: str) -> str:
+    """Builds the TABLE description: what the magnitudes are, from the release notes.
+
+    The declared calibration (AB, 3631 Jy) holds for a source with g - r = 0: ZTF
+    magnitudes are in the native ZTF system with no colour correction (Cautionary
+    Note 12), so the description says so.
+
+    Args:
+        oid (int or str): ZTF object/lightcurve identifier.
+        filter_name (str): Filter name (``g``, ``r``, ``i``).
+
+    Returns:
+        str: VO TABLE description paragraph.
+    """
+    return (
+        f"ZTF light curve for {format_ztf_oid_name(oid)}, filter={filter_name}, from the "
+        "IRSA ZTF light curve service. The magnitudes are from the single-exposure "
+        "PSF-fit catalogs, not aperture photometry (ZTF release notes, Section 10, "
+        "Cautionary Note 7). They have the epoch zeropoints applied and are in the "
+        "native ZTF photometric system: no color corrections are applied, zero color in "
+        "the AB system is assumed (Cautionary Note 12). The AB calibration declared here "
+        "therefore holds for a source with g - r = 0; transforming to the AB (PS1) system "
+        "needs the source color and the per-epoch color coefficient clrcoeff, which is "
+        f"not included. Release notes: {ZTF_RELEASE_NOTES_URL}"
+    )
+
+
 def format_ztf_oid_name(oid: int | str) -> str:
     """Returns the standard catalogue label for a ZTF OID.
 
