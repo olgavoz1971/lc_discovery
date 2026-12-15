@@ -317,9 +317,9 @@ Package: `src/lc_discovery/providers/asassn/` (`AsassnProvider`, id `asassn`).
 
 | Area | Behaviour |
 |------|-----------|
-| Discovery | `stellar_main` and `cols` (`asas_sn_id`, `ra_deg`, `dec_deg`, `pstarrs_g_mag`); cone, Gaia id or name; two candidate rows per source (`g`, `V`); `mag` on `g` only; shared `provider_note`; no time filter |
-| Truncation | Cap source count (100) before doubling; entity label "ASAS-SN sources" |
-| Fetch | `lc_key`: `asas_sn_id` and `band`; Sky Patrol `download=True`; empty band fails fast; epoch and period via `aavsovsx` ADQL at enrich |
+| Discovery | Sky Patrol V3, by position only (at most 60 arcsec): stars, then transients; a star row for each band with points, with `n_points`; two candidate rows (`g`, `V`) per transient; no time filter. See [asassn.md](providers/asassn.md) |
+| Truncation | At most 100 stars; entity label "ASAS-SN sources" |
+| Fetch | Two requests to V3 (original image, difference image), joined by image: one row per image. Difference + reference flux is calculated. `lc_key`: `star_id` or `transient_id`, and `band` |
 | Cache | None |
 
 ---

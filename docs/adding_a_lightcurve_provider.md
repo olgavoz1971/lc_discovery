@@ -588,6 +588,6 @@ A caller uses these flags to choose a search kind. A mission that keeps a local 
 - **Architecture:** [mission_lightcurve_providers.md](mission_lightcurve_providers.md)
 - **Public API:** [README.md](../README.md)
 - **Working TAP example:** `lc_discovery/providers/gaia_dr3_veb/`
-- **Non-TAP / Sky Patrol example:** `lc_discovery/providers/asassn/` (cone + `query_list` on `stellar_main`, candidate band rows)
+- **Non-TAP / HTTP example:** `lc_discovery/providers/asassn/` (plain HTTP, position search in two lists)
 
 When adding a provider that needs a new search strategy or changes to shared code, agree the design with maintainers first (project rule).

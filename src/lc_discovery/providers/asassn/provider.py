@@ -2,42 +2,29 @@
 
 from __future__ import annotations
 
-import logging
-
 from astropy.table import Table
 
 from lc_discovery.providers.asassn import config
-from lc_discovery.providers.asassn.catalog import map_metadata_table_to_catalog
-from lc_discovery.providers.asassn.fetch_metadata import votable_from_band_table
-from lc_discovery.providers.asassn.skypatrol_fetch import (
-    fetch_discovery_by_asas_sn_id,
-    fetch_discovery_by_gaia_id,
-    fetch_discovery_by_simbad_name,
-    fetch_discovery_cone,
-    fetch_epoch_period_for_asas_sn_id,
-    fetch_photometry_by_asas_sn_id,
-    slice_band_photometry,
-)
+from lc_discovery.providers.asassn.v3_catalog import catalog_from_result, read_key_payload
+from lc_discovery.providers.asassn.v3_lightcurve import fetch_band
+from lc_discovery.providers.asassn.v3_search import search_position
+from lc_discovery.providers.asassn.v3_votable import issue_votable
 from lc_discovery.base import (
-    MissionArchiveMatch,
     MissionCapabilities,
     MissionLightcurveProvider,
 )
-from lc_discovery.catalog_schema import empty_catalog_table
+from lc_discovery.catalog_schema import (
+    DISCOVERY_META_MAY_BE_TRUNCATED,
+    DISCOVERY_META_TRUNCATION_DETAIL,
+    empty_catalog_table,
+)
 from lc_discovery.shared import filter_spectral_coverage
 from lc_discovery.coverage import ALL_SKY_MOC, ONGOING_MJD_END, WAVEBAND_OPTICAL, MissionCoverage
 from lc_discovery.lc_key import decode_lc_key
-from lc_discovery.shared.gaia_dr3_source_id import (
-    format_gaia_source_name,
-    parse_gaia_source_id,
-    pick_gaia_archive_id_from_simbad,
-)
-from lc_discovery.simbad import SimbadResolveResult
 
-logger = logging.getLogger(__name__)
 
 class AsassnProvider(MissionLightcurveProvider):
-    """ASAS-SN epoch photometry via the Sky Patrol client (no provider-side cache)."""
+    """ASAS-SN epoch photometry from Sky Patrol V3 (no provider-side cache)."""
 
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
@@ -46,22 +33,27 @@ class AsassnProvider(MissionLightcurveProvider):
         "ASAS-SN (All-Sky Automated Survey for Supernovae): a network of small robotic "
         "telescopes monitoring the whole visible sky, mainly for bright transients "
         "and variable stars.\n"
-        "Where from: the ASAS-SN Sky Patrol service (pyasassn client from the fork "
-        "olgavoz1971/skypatrol; the upstream client is not enough).\n"
+        "Where from: ASAS-SN Sky Patrol V3 (https://asassn-v3.ifa.hawaii.edu).\n"
         "Bands: V and g. "
         "Time coverage: V band from 2013 to about 2018, g band from 2018 to the present "
         "(ongoing). Sources observed in both phases have a longer combined baseline.\n"
         "Sky: all sky, with a cadence of a few days at best; depth reaches roughly "
         "g ≈ 18 mag, so only relatively bright stars are covered.\n"
-        "Id lookup: Gaia DR3 source_id (digits only); from Simbad take the identifier "
-        "that starts with \"Gaia DR3 \".\n"
+        "Objects: stars (g < 18) and, in a separate list, transients. Both are searched "
+        "and listed, stars first.\n"
+        "Search: position only, radius up to 60 arcsec. Find the position of a name or a "
+        "Gaia id first, for example with Simbad.\n"
         "Reference: Shappee et al. (2014), ApJ 788, 48; Kochanek et al. (2017), "
         "PASP 129, 104502."
-      "\nSearch row columns: distance_arcsec, ra_deg, dec_deg, object_name, filter_name and "
-      "lc_key are always filled. Each source gives two rows (g and V candidate bands). Also "
-      "filled: survey, provider_note (the passband is not confirmed; the light curve may be "
-      "empty), mag (Pan-STARRS g mean magnitude, on the g row only). Empty: t_min, t_max, "
-      "n_points, filter_identifier, object_class, period, epoch."
+        "\nLight curve: one row per image, with the flux and magnitude on the original image, "
+        "the flux change on the difference image (_sub), and that change plus the reference "
+        "flux (_sub_ref)."
+        "\nSearch row columns: distance_arcsec, ra_deg, dec_deg, object_name, filter_name, "
+        "survey, provider_note and lc_key are always filled. A star has a row only for a "
+        "band with points, with n_points (approximate) and, on the g row, mag (reference g "
+        "magnitude of the catalogue). A transient has two candidate rows (g and V) without "
+        "n_points and mag. Empty: t_min, t_max, filter_identifier, object_class, period, "
+        "epoch."
     )
     data_group = mission_id
     is_subset = False
@@ -76,11 +68,12 @@ class AsassnProvider(MissionLightcurveProvider):
     )
     capabilities = MissionCapabilities(
         supports_cone_search=True,
-        supports_name_resolve=True,
-        supports_id_lookup=True,
+        supports_name_resolve=False,
+        supports_id_lookup=False,
         supports_force_refresh=True,
         provides_catalog_epoch_period=False,
         supports_discovery_time_filter=False,
+        discovery_catalog_includes_n_points=True,
     )
     is_mock = False
 
@@ -93,12 +86,12 @@ class AsassnProvider(MissionLightcurveProvider):
         return 30.0
 
     def max_discovery_search_radius_deg(self) -> float:
-        """Returns the maximum cone search radius for Sky Patrol discovery.
+        """Returns the maximum cone search radius Sky Patrol V3 allows.
 
         Returns:
             float: Upper bound in degrees.
         """
-        return config.MAX_DISCOVERY_SEARCH_RADIUS_DEG
+        return config.V3_MAX_RADIUS_ARCSEC / 3600.0
 
     def discovery_cone_limit_entity_label(self) -> str:
         """Returns wording for cone truncation notices.
@@ -107,39 +100,6 @@ class AsassnProvider(MissionLightcurveProvider):
             str: Entity label for the discovery row cap.
         """
         return "ASAS-SN sources"
-
-    def pick_archive_id_from_simbad(
-        self,
-        simbad_result: SimbadResolveResult,
-    ) -> MissionArchiveMatch | None:
-        """Selects Gaia DR3 ``source_id`` when present for ASAS-SN cross-match.
-
-        Args:
-            simbad_result (SimbadResolveResult): Shared Simbad resolve payload.
-
-        Returns:
-            MissionArchiveMatch or None: Gaia id match when recognised.
-        """
-        return pick_gaia_archive_id_from_simbad(simbad_result)
-
-    def resolve_target_name(self, name: str) -> MissionArchiveMatch | None:
-        """Parses Gaia DR3 ``source_id`` strings before Simbad name resolution.
-
-        Args:
-            name (str): Raw Target field text from the caller.
-
-        Returns:
-            MissionArchiveMatch or None: Gaia archive match when recognised.
-        """
-        source_id = parse_gaia_source_id(name)
-        if source_id is None:
-            return None
-        label = format_gaia_source_name(source_id)
-        return MissionArchiveMatch(
-            archive_id=str(source_id),
-            match_kind="gaia_source_id",
-            matched_label=label,
-        )
 
     def search_catalog(
         self,
@@ -153,62 +113,75 @@ class AsassnProvider(MissionLightcurveProvider):
         time_end_mjd: float | None = None,
         **mission_options,
     ) -> Table:
-        """Queries Sky Patrol ``stellar_main`` metadata and expands candidate bands.
+        """Searches the stars and the transients of Sky Patrol V3.
+
+        The search is by position only. A search by name or archive id alone gives an
+        empty table, so the caller goes on to its own name resolver.
 
         Args:
             ra_deg (float, optional): ICRS right ascension in degrees.
             dec_deg (float, optional): ICRS declination in degrees.
-            radius_arcsec (float, optional): Cone radius in arcseconds.
-            object_name (str, optional): Gaia id or target name from the caller.
-            archive_id (str, optional): Gaia ``source_id`` for direct lookup.
+            radius_arcsec (float, optional): Radius in arcseconds, at most 60.
+            object_name (str, optional): Ignored.
+            archive_id (str, optional): Ignored.
             time_start_mjd (float, optional): Ignored; time filtering is unsupported.
             time_end_mjd (float, optional): Ignored; time filtering is unsupported.
             **mission_options: Reserved for future provider options.
 
         Returns:
-            astropy.table.Table: Standardised catalogue table (possibly empty).
+            astropy.table.Table: Stars first, then transients, each by distance
+            (possibly empty).
+
+        Raises:
+            ValueError: The radius is too large, or V3 failed. When only the
+                transient search failed, the stars are returned with a note and a warning.
         """
-        centre_ra = ra_deg
-        centre_dec = dec_deg
-        cone_query_row_count: int | None = None
-
-        gaia_id = self._resolve_gaia_id(archive_id=archive_id, object_name=object_name)
-        if gaia_id is not None:
-            metadata = fetch_discovery_by_gaia_id(gaia_id)
-        elif object_name and str(object_name).strip() and archive_id is None:
-            metadata = fetch_discovery_by_simbad_name(str(object_name).strip())
-        elif ra_deg is not None and dec_deg is not None and radius_arcsec is not None:
-            ra, dec, radius = self._require_cone_search(
-                ra_deg=ra_deg,
-                dec_deg=dec_deg,
-                radius_arcsec=radius_arcsec,
-            )
-            centre_ra, centre_dec = ra, dec
-            metadata = fetch_discovery_cone(
-                ra_deg=ra,
-                dec_deg=dec,
-                radius_arcsec=radius,
-            )
-            limit = self.discovery_cone_query_row_limit()
-            source_count = len(metadata)
-            if source_count > limit:
-                metadata = metadata.iloc[:limit].copy()
-            cone_query_row_count = source_count
-        else:
+        if ra_deg is None or dec_deg is None or radius_arcsec is None:
             return empty_catalog_table()
-
-        if len(metadata) == 0:
-            return empty_catalog_table()
-
-        catalog = map_metadata_table_to_catalog(
-            metadata,
-            provider_id=self.mission_id,
-            centre_ra_deg=centre_ra,
-            centre_dec_deg=centre_dec,
+        ra, dec, radius = self._require_cone_search(
+            ra_deg=ra_deg, dec_deg=dec_deg, radius_arcsec=radius_arcsec
         )
-        return self.finalize_discovery_catalog(
-            catalog,
-            cone_query_row_count=cone_query_row_count,
+        limit = self.discovery_cone_query_row_limit()
+        result = search_position(ra, dec, radius, limit=limit)
+        # Not finalize_discovery_catalog(): it would mix stars and transients by distance.
+        table = self.annotate_discovery_truncation(
+            catalog_from_result(result),
+            cone_query_row_count=len(result.stars) if result.stars_truncated else None,
+        )
+        if result.transients_error:
+            warning = (
+                "ASAS-SN: the list may be incomplete. Transients could not be checked: "
+                f"{result.transients_error}"
+            )
+            stars_warning = table.meta.get(DISCOVERY_META_TRUNCATION_DETAIL)
+            table.meta[DISCOVERY_META_MAY_BE_TRUNCATED] = True
+            table.meta[DISCOVERY_META_TRUNCATION_DETAIL] = (
+                f"{stars_warning} {warning}" if stars_warning else warning
+            )
+        return table
+
+    def _require_cone_search(self, *, ra_deg, dec_deg, radius_arcsec):
+        """Checks a cone, with the V3 radius limit explained in arcseconds.
+
+        Args:
+            ra_deg (float): ICRS right ascension in degrees.
+            dec_deg (float): ICRS declination in degrees.
+            radius_arcsec (float): Radius in arcseconds.
+
+        Returns:
+            tuple[float, float, float]: RA, Dec and radius.
+
+        Raises:
+            ValueError: A value is missing or wrong, or the radius is too large.
+        """
+        limit = config.V3_MAX_RADIUS_ARCSEC
+        if isinstance(radius_arcsec, (int, float)) and radius_arcsec > limit:
+            raise ValueError(
+                f"{self.display_name}: search radius {radius_arcsec:g} arcsec is too large. "
+                f"Sky Patrol V3 allows at most {limit:g} arcsec."
+            )
+        return super()._require_cone_search(
+            ra_deg=ra_deg, dec_deg=dec_deg, radius_arcsec=radius_arcsec
         )
 
     def fetch_lightcurve(
@@ -218,84 +191,21 @@ class AsassnProvider(MissionLightcurveProvider):
         force_refresh: bool = False,
         discovery_context=None,
     ) -> bytes:
-        """Downloads one candidate band for an ASAS-SN ``asas_sn_id``.
+        """Downloads one band with all three types of V3 photometry.
 
         Args:
             lc_key (str): Serialised fetch handle from a catalogue row.
-            force_refresh (bool): Accepted for API compatibility; always remote fetch.
+            force_refresh (bool): Accepted for API compatibility; nothing is cached.
+            discovery_context: Accepted for API compatibility; not used.
 
         Returns:
-            bytes: Calibrated VOTable for that band.
+            bytes: VOTable, one row per image.
 
         Raises:
-            ValueError: When the key is invalid or the band has no data.
+            ValueError: The key is invalid or comes from V2, the band has no
+                observations, or V3 failed. Nothing partial is returned.
         """
         if not self.validate_lc_key(lc_key):
             raise ValueError(f"{self.display_name}: invalid lightcurve key.")
-
-        payload = decode_lc_key(lc_key)["payload"]
-        asas_sn_id = payload.get("asas_sn_id")
-        band = payload.get("band")
-        if not asas_sn_id:
-            raise ValueError(f"{self.display_name}: lc_key payload missing asas_sn_id.")
-        if not band:
-            raise ValueError(f"{self.display_name}: lc_key payload missing band.")
-
-        logger.info(
-            "%s fetch asas_sn_id=%s band=%s force_refresh=%s",
-            self.display_name,
-            asas_sn_id,
-            band,
-            force_refresh,
-        )
-
-        photometry = fetch_photometry_by_asas_sn_id(asas_sn_id)
-        band_table = slice_band_photometry(
-            photometry,
-            band=str(band),
-            asas_sn_id=asas_sn_id,
-        )
-        epoch_jd, period_days = fetch_epoch_period_for_asas_sn_id(asas_sn_id)
-
-        meta_frame = fetch_discovery_by_asas_sn_id(asas_sn_id)
-        ra_deg = dec_deg = None
-        if len(meta_frame) > 0:
-            try:
-                ra_deg = float(meta_frame["ra_deg"].iloc[0])
-                dec_deg = float(meta_frame["dec_deg"].iloc[0])
-            except (TypeError, ValueError, KeyError):
-                ra_deg = dec_deg = None
-
-        payload = votable_from_band_table(
-            band_table,
-            asas_sn_id=asas_sn_id,
-            band_code=str(band),
-            ra_deg=ra_deg,
-            dec_deg=dec_deg,
-            epoch_jd=epoch_jd,
-            period_days=period_days,
-        )
-        return payload
-
-    @staticmethod
-    def _resolve_gaia_id(
-        *,
-        archive_id: str | None,
-        object_name: str | None,
-    ) -> int | None:
-        """Casts archive or caller text to a Gaia ``source_id`` when possible.
-
-        Args:
-            archive_id (str, optional): Mission-native archive id string.
-            object_name (str, optional): Target field text.
-
-        Returns:
-            int or None: Parsed Gaia source id.
-        """
-        for candidate in (archive_id, object_name):
-            if candidate is None:
-                continue
-            parsed = parse_gaia_source_id(str(candidate))
-            if parsed is not None:
-                return parsed
-        return None
+        kind, object_id, band = read_key_payload(decode_lc_key(lc_key)["payload"])
+        return issue_votable(fetch_band(kind, object_id, band))

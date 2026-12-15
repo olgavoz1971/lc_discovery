@@ -51,11 +51,21 @@ Tell the user which route found each result.
 
 ### Simbad mirrors
 
-Simbad is served from more than one mirror. `astroquery.simbad.conf.servers_list` names them; today `simbad.cds.unistra.fr` (the default) and `simbad.harvard.edu`. The helper uses the shared `Simbad` object, stays on its current mirror and never tries another one by itself. You choose the mirror and you limit the waiting time.
+Simbad is served from more than one mirror. `astroquery.simbad.conf.servers_list` names them; today `simbad.cds.unistra.fr` (the default) and `simbad.harvard.edu`. A third mirror, `simbad.idia.ac.za`, works too, but astroquery (0.4.11) does not know it. The helper uses the shared `Simbad` object, stays on its current mirror and never tries another one by itself. You choose the mirror and you limit the waiting time.
 
 - **Choose the mirror first.** Give `--server <host>` to the script, or set `Simbad.server` to one host of `servers_list` in the same process before `resolve_simbad_name` or `find_simbad_objects`. Do this before setting `Simbad.timeout` (the setter contacts the current mirror's TAP service) and before any other access. A subprocess must set it inside its own process.
+- **IDIA must be registered first** when you set `Simbad.server` yourself; otherwise it raises `ValueError`. The script does this for you (`--server simbad.idia.ac.za`). In your own process:
+
+  ```python
+  from astroquery.simbad import Simbad, conf
+
+  host = "simbad.idia.ac.za"
+  if host not in conf.servers_list:
+      conf.servers_list = [*conf.servers_list, host]
+  Simbad.server = host
+  ```
 - **Limit each attempt yourself.** `Simbad.timeout` is the server-side limit of an asynchronous TAP job; it does not stop a synchronous query to a mirror that never answers, which waits until the process is stopped. Put a wall-clock limit around the whole attempt, for example `timeout 15 python scripts/simbad_resolve.py --server simbad.harvard.edu name "NSV 807"` (15 s is enough to notice a dead mirror).
-- **Answer or failure.** Exit code 0: answered. Exit code 3: the mirror answered and the name or position is unknown (`SimbadNotResolvedError`): stop, do not ask another mirror. Exit code 4 or 124 (limit reached): the mirror did not answer, which is a network failure and not "not found": record the mirror and the error, then ask the next host of `servers_list`. Try the default first, then the others.
+- **Answer or failure.** Exit code 0: answered. Exit code 3: the mirror answered and the name or position is unknown (`SimbadNotResolvedError`): stop, do not ask another mirror. Exit code 4 or 124 (limit reached): the mirror did not answer, which is a network failure and not "not found": record the mirror and the error, then ask the next mirror. Try the default first, then the others, IDIA included.
 - **If every mirror fails,** report each mirror with its error and stop. That is not "name not found", and it is not a reason to ask VSX. Tell the user which mirror answered.
 - Do not hardcode one mirror: the default may answer again, and another can fail later.
 
@@ -259,7 +269,7 @@ is slower (see "Search kinds").
 
 ## Errors
 
-If the ASAS-SN provider raises "pyasassn is required", install the maintainer's fork of Sky Patrol (`pip install -e ".[asassn]"` in the package, or `pip install "skypatrol @ git+https://github.com/olgavoz1971/skypatrol.git@master"`). The upstream package is not enough. A `ConnectionError` saying the archive "reports no lightcurve servers" means the ASAS-SN archive itself is down; tell the user and try again later.
+ASAS-SN (Sky Patrol V3) allows 500 requests a day for one internet address; a search costs two and a light curve costs two. The message "Daily request or download allowance reached" means that this is used up until 00:00 UTC: tell the user and do not try again before that. "HTTP 502" and "busy" are short failures of the archive: try again a little later.
 
 If the TESS provider raises `lc_discovery.providers.tess.mast_timeout.ArchiveUnreachableError` (the `kepler_k2` provider has its own copy in `providers/kepler_k2/mast_timeout.py`), MAST did not answer within 300 s (astroquery sets no HTTP timeout of its own) or the connection failed. This is a network failure, not "no data". Report it to the user as an unreachable archive and retry later. Do not treat it as an empty result, and do not add a fallback.
 
