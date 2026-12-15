@@ -87,6 +87,25 @@ def test_main_sets_the_requested_mirror_before_the_query(monkeypatch, capsys):
     assert '"main_id": "X"' in capsys.readouterr().out
 
 
+def test_main_accepts_idia_but_not_an_unknown_mirror(monkeypatch):
+    """IDIA is added to astroquery's list; any other unknown host is still refused."""
+    from astroquery.simbad import Simbad, conf
+
+    used = []
+
+    def behaviour(name):
+        used.append(Simbad.server)
+        raise simbad_resolve.SimbadNotResolvedError("unknown")
+
+    monkeypatch.setattr(simbad_resolve, "resolve_simbad_name", behaviour)
+    monkeypatch.setattr(conf, "servers_list", ["simbad.cds.unistra.fr", "simbad.harvard.edu"])
+    monkeypatch.setattr(Simbad, "server", Simbad.server)  # restored after the test
+    simbad_resolve.main(["--server", "simbad.idia.ac.za", "name", "X"])
+    with pytest.raises(ValueError, match="simbad.example.org"):
+        simbad_resolve.main(["--server", "simbad.example.org", "name", "X"])
+    assert used == ["simbad.idia.ac.za"]
+
+
 def test_main_not_found_is_an_answer_with_its_own_exit_code(monkeypatch, capsys):
     """An unknown name gives exit code 3: the mirror answered, do not ask another."""
 

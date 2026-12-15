@@ -19,7 +19,8 @@ Behaviour:
       (by default the CDS server). It never tries another mirror by itself. The caller picks
       the mirror: in a process of its own, set ``Simbad.server`` to a host from
       ``astroquery.simbad.conf.servers_list`` before calling the functions, or give
-      ``--server`` on the command line (it is set before any other access). The caller also
+      ``--server`` on the command line (it is set before any other access). ``--server`` also
+      accepts ``simbad.idia.ac.za``, which astroquery does not list. The caller also
       imposes its own wall-clock limit (``Simbad.timeout`` does not stop a query that never
       answers; setting it contacts the current mirror, so set ``server`` first). See the
       ``lc-discovery`` skill, section "Simbad mirrors".
@@ -47,6 +48,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_RADIUS_ARCSEC = 5.0
 DEFAULT_MAX_CANDIDATES = 5
+# Working Simbad mirrors missing from astroquery's own list (checked with astroquery 0.4.11).
+EXTRA_MIRRORS = ("simbad.idia.ac.za",)
 
 
 class SimbadNotResolvedError(ValueError):
@@ -230,8 +233,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--server",
         default=None,
-        help="Simbad mirror, one host of astroquery.simbad.conf.servers_list "
-        "(set before any other access); default: astroquery's current mirror",
+        help="Simbad mirror: one host of astroquery.simbad.conf.servers_list, or "
+        f"{', '.join(EXTRA_MIRRORS)} (set before any other access); default: astroquery's current mirror",
     )
     by_name = sub.add_parser("name", help="resolve a name")
     by_name.add_argument("name")
@@ -242,9 +245,11 @@ def main(argv: list[str] | None = None) -> int:
     by_position.add_argument("--max-candidates", type=int, default=DEFAULT_MAX_CANDIDATES)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO)
-    from astroquery.simbad import Simbad
+    from astroquery.simbad import Simbad, conf
 
     if args.server is not None:
+        if args.server in EXTRA_MIRRORS and args.server not in conf.servers_list:
+            conf.servers_list = [*conf.servers_list, args.server]
         Simbad.server = args.server
     logger.info("Simbad mirror: %s", Simbad.server)
     try:
