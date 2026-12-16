@@ -413,6 +413,7 @@ sections stay empty until that provider is reviewed.
 - [Gaia DR3 ARI](docs/providers/gaia_dr3_ari.md) (`gaia_dr3_ari`, hidden)
 - [Gaia DR3 VEB](docs/providers/gaia_dr3_veb.md) (`gaia_dr3_veb`)
 - [Gaia DR4 (ESAC)](docs/providers/gaia_dr4_esac.md) (`gaia_dr4_esac`)
+- [Hipparcos](docs/providers/hipparcos.md) (`hipparcos`)
 - [NGTS DR2](docs/providers/ngts_dr2.md) (`ngts_dr2`)
 - [OGLE OCVS](docs/providers/ogle_ocvs.md) (`ogle_ocvs`)
 - [Pan-STARRS1 DR2](docs/providers/panstarrs1_dr2.md) (`panstarrs1_dr2`)

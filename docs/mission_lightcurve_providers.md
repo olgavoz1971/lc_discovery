@@ -333,6 +333,17 @@ Package: `src/lc_discovery/providers/asas3/` (`Asas3Provider`, id `asas3`).
 | Fetch | One text file with every entry within 25 arcsec; all rows are issued, and `is_requested` marks the star that was asked for. `lc_key`: `designation` |
 | Cache | None |
 
+### Hipparcos adapter
+
+Package: `src/lc_discovery/providers/hipparcos/` (`HipparcosProvider`, id `hipparcos`).
+
+| Area | Behaviour |
+|------|-----------|
+| Discovery | Star list in ESA's Gaia archive (TAP), by HIP number or position, with optional `centre_epoch`; no dates; no time filter. See [hipparcos.md](providers/hipparcos.md) |
+| Truncation | The nearest 100 stars are listed |
+| Fetch | All transits from ESA's page of the star, values unchanged; `is_accepted` is added. `lc_key`: `hip`, `ra`, `dec` |
+| Cache | None |
+
 ### NGTS adapter
 
 Package: `src/lc_discovery/providers/ngts_dr2/` (`NgtsDr2Provider`, id `ngts_dr2`).

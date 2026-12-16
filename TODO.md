@@ -16,8 +16,8 @@ implemented.
 
 ### New plugins
 
-Decided on 2026-12-15: SuperWASP first, then ASAS-3 and NGTS. Hipparcos is
-postponed.
+Decided on 2026-12-15: SuperWASP first, then ASAS-3 and NGTS. Hipparcos was
+postponed and then added. All four are done (2026-12-16).
 
 The facts below were checked on 2026-12-15 with WASP-18 (HIP 7562, RA
 24.354311, Dec -45.677887), unless another source is named.
@@ -215,22 +215,18 @@ Open:
   change the warnings and the page, and decide about "the real light curve of a
   star" (described at the end of section 4, not implemented).
 
-**Postponed: Hipparcos** (`hipparcos.py`)
+**4. Hipparcos** (`hipparcos.py`)
 
-- It does have light curves: the Hipparcos Epoch Photometry Annex, `Hp` band.
-  lcserver describes it as single transits, 1989-1993.
-- lcserver reads `https://cdsarc.cds.unistra.fr/ftp/I/239/epophot/hep.gz` and
-  its `.idx` file. On 2026-12-15 both gave HTTP 404, and so did the whole
-  `/ftp/` tree there, so this looks like a fault at CDS and not a removed
-  catalogue. The mirrors tried (CfA, IDIA) do not have the file.
-- `public.hipparcos` in the Gaia archive TAP is described as a summary table,
-  not light curves. No TAP table with the epoch data was found in GAVO or
-  ESASky.
-- SVO has `Hipparcos/Hipparcos.Hp` (Vega, 3680.79 Jy).
-- lcserver recovered the meaning of the quality flag (mask 440) by matching
-  counts for 28 stars, not from documentation. Check it in the printed
-  catalogue.
-- To do first: try CDS again.
+Done on 2026-12-16: the plugin `hipparcos`, see `docs/providers/hipparcos.md`. The
+light curves come from ESA's page, because the files at CDS are missing. The flag
+mask 440 of lcserver is right: it is the rule of Volume 1, Field HH5.
+
+Open:
+
+- **`centre_epoch` in the application.** `gaia_dr4_esac` and `hipparcos` support it,
+  but the application does not send it, so fast stars are missed. To discuss.
+- The star list answered slowly (2 to 21 s). If it stays so: the VizieR mirror at
+  CfA gave the same list in 0.7 s.
 
 **Skipped for now:** BGDS, APPLAUSE, DASCH. **Later:** ATLAS (needs an API key
 and has a long queue).
