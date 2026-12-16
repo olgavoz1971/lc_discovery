@@ -333,6 +333,17 @@ Package: `src/lc_discovery/providers/asas3/` (`Asas3Provider`, id `asas3`).
 | Fetch | One text file with every entry within 25 arcsec; all rows are issued, and `is_requested` marks the star that was asked for. `lc_key`: `designation` |
 | Cache | None |
 
+### FRAM adapter
+
+Package: `src/lc_discovery/providers/fram/` (`FramProvider`, id `fram`).
+
+| Area | Behaviour |
+|------|-----------|
+| Discovery | By position only; the archive has no star list. Two rows for each band, with the fixed radii 10 and 40 arcsec; the radius of the search is not used; no time filter. See [fram.md](providers/fram.md) |
+| Truncation | None |
+| Fetch | The request of the search is repeated; only good measurements of the probable star are issued, values unchanged. `lc_key`: `ra`, `dec`, `radius`, `band` |
+| Cache | None (the archive keeps an answer for ten minutes) |
+
 ### Hipparcos adapter
 
 Package: `src/lc_discovery/providers/hipparcos/` (`HipparcosProvider`, id `hipparcos`).

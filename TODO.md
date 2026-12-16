@@ -17,7 +17,8 @@ implemented.
 ### New plugins
 
 Decided on 2026-12-15: SuperWASP first, then ASAS-3 and NGTS. Hipparcos was
-postponed and then added. All four are done (2026-12-16).
+postponed and then added. All four are done (2026-12-16). FRAM and MMT-9 came from a letter
+of the author of lcserver; FRAM is done.
 
 The facts below were checked on 2026-12-15 with WASP-18 (HIP 7562, RA
 24.354311, Dec -45.677887), unless another source is named.
@@ -227,6 +228,26 @@ Open:
   but the application does not send it, so fast stars are missed. To discuss.
 - The star list answered slowly (2 to 21 s). If it stays so: the VizieR mirror at
   CfA gave the same list in 0.7 s.
+
+**5. FRAM** (`fram.py`)
+
+Done on 2026-12-16: the plugin `fram`, see `docs/providers/fram.md`.
+
+Open: a letter to the maintainer of the archive with questions about the time (start or
+middle of the exposure, correction to the Sun), the flags, the magnitude system, z and N, the
+aperture, the camera offsets, the citation and a sky map. After the answer: replace the "unknown"
+texts in the VOTable and section 5 of the page.
+
+**6. MMT-9, Mini-MegaTORTORA** (`mmt9.py`)
+
+Decided on 2026-12-16, not started. Same maintainer, `http://survey.favor2.info/favor2/`.
+
+- Full table as text only: `/favor2/photometry/text?ra=&dec=&sr=`; it has no column for good points.
+  The good points are in `/favor2/photometry/mjd`.
+- The magnitudes of `/mjd` are corrected with a colour fitted from the light curve itself (RR Lyr: B-V
+  1.03, Hipparcos 0.435). Issue `Mag` and `ColorTerm`, not `MagCalib`.
+- Radius 15 arcsec, the default of the archive.
+- Sky: everything north of -45 degrees, read from the picture on the first page.
 
 **Skipped for now:** BGDS, APPLAUSE, DASCH. **Later:** ATLAS (needs an API key
 and has a long queue).

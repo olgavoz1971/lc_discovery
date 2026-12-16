@@ -409,6 +409,7 @@ sections stay empty until that provider is reviewed.
 - [AAVSO International Database](docs/providers/aavso_aid.md) (`aavso_aid`)
 - [ASAS-3](docs/providers/asas3.md) (`asas3`)
 - [ASAS-SN](docs/providers/asassn.md) (`asassn`)
+- [FRAM](docs/providers/fram.md) (`fram`)
 - [Gaia DR3 AIP](docs/providers/gaia_dr3_aip.md) (`gaia_dr3_aip`, hidden)
 - [Gaia DR3 ARI](docs/providers/gaia_dr3_ari.md) (`gaia_dr3_ari`, hidden)
 - [Gaia DR3 VEB](docs/providers/gaia_dr3_veb.md) (`gaia_dr3_veb`)
