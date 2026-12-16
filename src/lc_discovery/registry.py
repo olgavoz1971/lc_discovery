@@ -6,6 +6,7 @@ import logging
 
 from lc_discovery.base import MissionDescriptor, MissionLightcurveProvider
 from lc_discovery.providers.aavso_aid import AavsoAidProvider
+from lc_discovery.providers.asas3 import Asas3Provider
 from lc_discovery.providers.asassn import AsassnProvider
 from lc_discovery.providers.gaia_dr3_ari import GaiaDr3AriProvider
 from lc_discovery.providers.gaia_dr3_aip import GaiaDr3AipProvider
@@ -24,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 PROVIDERS: dict[str, MissionLightcurveProvider] = {
     AavsoAidProvider.mission_id: AavsoAidProvider(),
+    Asas3Provider.mission_id: Asas3Provider(),
     AsassnProvider.mission_id: AsassnProvider(),
     GaiaDr3AriProvider.mission_id: GaiaDr3AriProvider(),
     GaiaDr3AipProvider.mission_id: GaiaDr3AipProvider(),

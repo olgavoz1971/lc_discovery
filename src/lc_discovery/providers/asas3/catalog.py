@@ -11,8 +11,9 @@ from lc_discovery.providers.asas3.search import AsasStar, designation_position
 
 ROW_NOTE = (
     "{n_fields} observed field(s) together. The position comes from the archive's "
-    "designation, which is rounded: it can be 8 arcsec off. The archive's number of points "
-    "is approximate. The light curve contains every entry of the archive within "
+    "designation, which is rounded: it can be 8 arcsec off. The number of points is the "
+    "archive's approximate count of measurements of this star; the light curve can have many "
+    "more rows, also without a measurement. It contains every entry of the archive within "
     "{radius:g} arcsec, also those of close neighbours."
 )
 

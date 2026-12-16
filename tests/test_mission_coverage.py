@@ -218,6 +218,18 @@ def test_superwasp_covers_the_two_declination_bands_of_the_paper():
         assert not moc.contains_lonlat([ra] * len(outside) * u.deg, outside * u.deg).any()
 
 
+def test_asas3_covers_the_sky_south_of_28_degrees():
+    mocpy = pytest.importorskip("mocpy")
+    import astropy.units as u
+
+    coverage = _missions()["asas3"].coverage
+    moc = mocpy.MOC.from_string(coverage.spatial)
+    for ra in (0, 90, 180, 270):
+        inside, outside = [-90, -45, 0, 28], [30, 60, 90]
+        assert moc.contains_lonlat([ra] * len(inside) * u.deg, inside * u.deg).all()
+        assert not moc.contains_lonlat([ra] * len(outside) * u.deg, outside * u.deg).any()
+
+
 def test_coverage_must_be_the_dataclass():
     with pytest.raises(ValueError, match="MissionCoverage"):
         validate_coverage("m", {"spatial": None})

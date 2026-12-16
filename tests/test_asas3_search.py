@@ -58,8 +58,8 @@ def archive(monkeypatch):
     """Answers the request with ``state['text']``; records the call."""
     state = {"text": NOTHING, "status": 200}
 
-    def fake_post(url, data=None, timeout=None):
-        state.update(url=url, data=data)
+    def fake_request(method, url, data=None, timeout=None):
+        state.update(method=method, url=url, data=data)
         if "error" in state:
             raise state["error"]
         response = requests.Response()
@@ -67,7 +67,7 @@ def archive(monkeypatch):
         response._content, response.encoding = state["text"].encode(), "utf-8"
         return response
 
-    monkeypatch.setattr(client.requests, "post", fake_post)
+    monkeypatch.setattr(client.requests, "request", fake_request)
     return state
 
 

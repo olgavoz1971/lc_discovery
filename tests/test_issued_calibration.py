@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+import test_asas3_votable
 import test_asassn_v3_lightcurve
 import test_lc_providers_aavso_aid
 import test_lc_providers_gaia_dr4_esac
@@ -31,6 +32,7 @@ import test_lc_providers_tess
 import test_superwasp_lightcurve
 import test_superwasp_votable
 from astropy.table import Table
+from test_asas3_lightcurve import asas_archive  # noqa: F401  (fixture)
 from test_asassn_v3_lightcurve import v3  # noqa: F401  (fixture)
 from test_lc_providers_aavso_aid import offline  # noqa: F401  (fixture)
 from test_superwasp_lightcurve import archive  # noqa: F401  (fixture)
@@ -43,6 +45,11 @@ DATA = Path(__file__).parent / "data"
 def _aavso_aid(request) -> dict[str, bytes]:
     request.getfixturevalue("offline")
     return {band: test_lc_providers_aavso_aid._fetch_band(band) for band in ("V", "Vis.")}
+
+
+def _asas3(request) -> dict[str, bytes]:
+    request.getfixturevalue("asas_archive")
+    return {"V": test_asas3_votable.fetch()}
 
 
 def _asassn(request) -> dict[str, bytes]:
@@ -217,6 +224,7 @@ def _ztf_dr24(_request) -> dict[str, bytes]:
 
 CASES = {
     "aavso_aid": _aavso_aid,
+    "asas3": _asas3,
     "asassn": _asassn,
     "gaia_dr3_aip": _gaia_dr3_aip,
     "gaia_dr3_ari": _gaia_dr3_ari,

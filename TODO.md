@@ -122,8 +122,16 @@ Steps:
   gives 21.5%). It ignores `nmin`, has no limit of rows, and gives neither
   coordinates nor dates. Its `Nobs` is not exactly the number of rows of the file:
   554 against 606 for one field of `140858-4636.7`.
-- The server ends the light curve without closing it properly (curl exit code
-  18). The `#ndata=` lines say how many rows to expect.
+- Light curve: use GET. The form sends POST, whose answer ends without the closing
+  chunk (curl exit code 18, an exception in `requests`); GET gives the same bytes and
+  ends correctly. The `#ndata=` lines say how many rows to expect.
+- For a name it cannot read (`garbage`) the archive sends the data of RA 0, Dec 0.
+  For a position without a star it sends rows of 29.999.
+- **Many rows can be empty.** `022837+0000.2` has 403 rows and 1 measurement.
+- **In crowded fields most rows can belong to other stars.** `174500-2900.4`: 1848 rows,
+  145 of its own, 3 of them measured.
+- Some files have a 14th column, `FLAG`, not explained anywhere. Found in 6 of 440
+  listed stars, all at RA 00h 00m 00-06s; 0 in all 3230 rows. Kept when present.
 - Five apertures, 2 to 6 pixels wide. **The column order differs from dataset to
   dataset, also within one file.** The first column is an aperture chosen by the
   archive, the others follow in rising order; the errors have the same order.
@@ -170,6 +178,8 @@ Decisions (2026-12-16):
 - The errors are normal error columns. Columns, table and plugin description warn
   that they are averages for the frame.
 - One light curve for a star, all fields together; `dataset` is the label column.
+- `is_requested` (1 or 0) marks the rows of the star that was asked for; the user
+  decides what to remove. Rows without a measurement are kept too.
 - Keep every row the archive returns within 25 arcsec; the archive's designation is
   a column, and the description warns about neighbours.
 - 29.999 (not measured) and 99.999 (not explained, looks the same) become empty
@@ -178,7 +188,8 @@ Decisions (2026-12-16):
 - The search lists every designation as its own row, also close entries whose light
   curves overlap; the note of the row explains it.
 
-Steps: (1) search (done 2026-12-16); (2) download; (3) VOTable, provider class, registration;
+Steps: (1) search (done); (2) download (done); (3) VOTable, provider class, registration
+(done 2026-12-16);
 (4) documentation; (5) live check in the application.
 
 **3. NGTS** (`ngts.py`)
