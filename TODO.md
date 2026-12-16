@@ -174,6 +174,37 @@ Rule added on 2026-12-16 to `docs/adding_a_lightcurve_provider.md`, section 5.2.
 SuperWASP follows it. Read one issued file of every other plugin against the
 list there, and correct what is missing.
 
+Read on 2026-12-16: the light curves the test suite issues, and the saved genuine
+Gaia DR4, OGLE, UPJS, ZTF, TESS and Pan-STARRS1 files. A dash means that nothing is missing there.
+
+| Plugin | Column descriptions | Photcal group descriptions | Table description |
+|---|---|---|---|
+| `tess` | none | none | points to `docs/providers/tess.md` |
+| `kepler_k2` | none | none | points to `docs/providers/kepler_k2.md` |
+| `panstarrs1_dr2` | none | none | one line |
+| `ztf_dr24` | from the archive; `catflag` does not give its codes, and the text of `mag_err` is cut off | none | - |
+| `gaia_dr4_esac` | - | - | none |
+| `ogle_ocvs` | - (from the archive) | none | one line (from the archive) |
+| `gaia_dr3_veb`, `personal_ts`, `upjs_ts` | - (from our service) | none | one line (from our service) |
+| `gaia_dr3_ari` (hidden) | - | only the filter | one line |
+| `aavso_aid` | 9 marked "TO CONFIRM" | - | - |
+| `asassn`, `superwasp_dr1` | - | - | - |
+
+`gaia_dr3_aip` has its own ticket below. In `upjs_ts` the service describes the
+magnitude column `phot` as "Flux"; that is to be corrected in the service.
+
+Order of work, one plugin at a time; the texts and their sources are discussed
+before the code is changed:
+
+1. `gaia_dr4_esac`: the table description (the smallest change).
+2. `panstarrs1_dr2` and `ztf_dr24`: texts from the archives' documentation, with
+   exact references.
+3. `tess` and `kepler_k2`: the largest part, each pipeline has its own columns.
+   The file itself says where the zero point comes from and how uncertain it is.
+4. `ogle_ocvs`, `gaia_dr3_veb`, `personal_ts`, `upjs_ts`: the group description;
+   for our own services perhaps in the service instead of the plugin.
+5. `aavso_aid`: find out the columns marked "TO CONFIRM".
+
 ### Improvements
 
 1. **astropy VOTable writer** (in volightcurve). The C TABLEDATA writer writes
@@ -217,12 +248,28 @@ Open:
    the light curves of every registered plugin; a plugin without a case fails.
 2. **Gaia DR4 `mag` has no error: done 2026-12-16.** `mag_error` is issued,
    calculated by volightcurve from `flux_over_error`.
-3. **`shared/gaia_epoch_mag_error.py` calculates magnitude errors itself.** The
-   decision is that all conversions are in volightcurve only, and it has
-   `snr_to_mag_err`. Replace.
-4. **Wrong text in `docs/mission_lightcurve_providers.md`, section 8:** it
-   describes `share_photcal_with_unlinked_errors`, which no longer exists in the
-   package.
+3. **Own calculation of magnitude errors:** only Gaia DR3 (AIP) uses it; see the
+   next ticket.
+4. **Wrong text in `docs/mission_lightcurve_providers.md`, section 8: corrected
+   2026-12-16.**
+
+## Gaia DR3 (AIP): calibration (postponed 2026-12-16)
+
+The plugin `gaia_dr3_aip` is hidden, and it is not certain that the archive keeps
+DR3. Do this only when the plugin is shown again; if AIP drops DR3, remove the
+plugin and `shared/gaia_epoch_mag_error.py` instead.
+
+1. **Magnitude errors:** `shared/gaia_epoch_mag_error.py` calculates them with its
+   own formula. All conversions belong in volightcurve, which has
+   `snr_to_mag_err`. Used in `fetch_metadata.py` and `epoch_photometry.py` of the
+   plugin. The values must stay the same; check on `tests/data/gaia_aip.vot`.
+2. **The VOTable does not explain itself:** no description of the table, the
+   columns or the photcal group, and it does not say that `mag_error` is
+   calculated by us.
+3. **The flux is not issued,** so the signal-to-noise column (`transit_flux_over`,
+   `flux_over`) has no photcal group to belong to. The archive table has the flux
+   (`g_transit_flux`, `bp_flux`, `rp_flux`). Decide whether to issue it; then both
+   go in one group, as in Gaia DR4.
 
 ## Tell the lcserver author about the ASAS-3 aperture bug (opened 2026-12-15)
 

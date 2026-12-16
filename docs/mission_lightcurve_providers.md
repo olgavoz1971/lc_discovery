@@ -306,10 +306,10 @@ Adding a mission:
 Per-mission discovery, retrieval and any calibration this code adds:
 [providers/](providers/).
 
-After each fetch, an error column with no photcal of its own is linked to the
-photcal of the single matching magnitude or flux column
-(`share_photcal_with_unlinked_errors`). An error column the archive already
-linked is not changed. Several calibrated parents are left alone.
+There is no shared step after the fetch. Each plugin puts the error column in the
+photcal group of its value; when the archive does not link it, the page of the
+plugin says what is done. The rule and its test:
+[adding_a_lightcurve_provider.md](adding_a_lightcurve_provider.md), section 5.1.
 
 ### ASAS-SN adapter
 
