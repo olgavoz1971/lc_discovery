@@ -333,6 +333,17 @@ Package: `src/lc_discovery/providers/asas3/` (`Asas3Provider`, id `asas3`).
 | Fetch | One text file with every entry within 25 arcsec; all rows are issued, and `is_requested` marks the star that was asked for. `lc_key`: `designation` |
 | Cache | None |
 
+### NGTS adapter
+
+Package: `src/lc_discovery/providers/ngts_dr2/` (`NgtsDr2Provider`, id `ngts_dr2`).
+
+| Area | Behaviour |
+|------|-----------|
+| Discovery | ESO catalogue TAP, by position only; one row for each star; no dates; no time filter. See [ngts_dr2.md](providers/ngts_dr2.md) |
+| Truncation | The nearest 100 stars are listed |
+| Fetch | The whole light curve (up to 250 000 rows) and the row of the star list. Some light curves do not fit their star; the file says so, and is issued in any case. `lc_key`: `source_id` |
+| Cache | None |
+
 ### SuperWASP adapter
 
 Package: `src/lc_discovery/providers/superwasp_dr1/` (`SuperWaspDr1Provider`, id `superwasp_dr1`).

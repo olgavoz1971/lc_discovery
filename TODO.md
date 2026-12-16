@@ -205,6 +205,17 @@ Steps: (1) search (done); (2) download (done); (3) VOTable, provider class, regi
 - The columns give no zero point for the flux, only one catalogue magnitude for
   each star (`NGTS_MAG`, from APASS I).
 
+Done on 2026-12-16: the plugin `ngts_dr2`, see `docs/providers/ngts_dr2.md`.
+
+Open:
+
+- **Some light curves do not fit their star** (section 4 there). Find out whether
+  the mistake is already in the original files: `FLUX_NG0532-3633H.fits`
+  (`https://dataportal.eso.org/dataPortal/file/ADP.2020-07-02T12:34:05.528`, 2.4 GB),
+  mean flux of `NGTSJ053457.9-364956`: about 120 = in the files, about 1570 = in the
+  query service. Reading only a part of the file timed out.
+- Then report it to ESO, and write the cause into the warnings and the page.
+
 **Postponed: Hipparcos** (`hipparcos.py`)
 
 - It does have light curves: the Hipparcos Epoch Photometry Annex, `Hp` band.
