@@ -3,7 +3,7 @@
 Not part of the public API and not imported by the package. It writes
 ``src/lc_discovery/shared/sky_zones.py``, which keeps the zones as IVOA MOC ASCII strings so
 that the package itself does not need MOCpy. Used by the ZTF and Pan-STARRS1 providers
-(declination above -30 deg). Run from the package root::
+(declination above -30 deg) and by SuperWASP (two bands). Run from the package root::
 
     python tools/build_sky_zones.py
 
@@ -36,26 +36,29 @@ MOC_ORDER = 6
 
 @dataclass(frozen=True)
 class DeclinationZone:
-    """A band of the sky between two declinations, all right ascensions.
+    """One or more bands of the sky between two declinations, all right ascensions.
 
     Attributes:
         constant: Name of the constant in ``sky_zones.py``.
-        dec_min: Lower declination limit in degrees.
-        dec_max: Upper declination limit in degrees.
+        bands: Lower and upper declination limit of each band in degrees.
         used_by: Short text naming the surveys, for the comment in the module.
     """
 
     constant: str
-    dec_min: float
-    dec_max: float
+    bands: tuple[tuple[float, float], ...]
     used_by: str
 
 
-ZONES = (DeclinationZone("DEC_ABOVE_MINUS_30_MOC", -30.0, 90.0, "ZTF DR24 and Pan-STARRS1 DR2"),)
+ZONES = (
+    DeclinationZone("DEC_ABOVE_MINUS_30_MOC", ((-30.0, 90.0),), "ZTF DR24 and Pan-STARRS1 DR2"),
+    # Butters et al. 2010 (arXiv:1009.5306), section 3: north "north of +20 deg and south of
+    # +66 deg"; south "south of -20 deg almost to the pole" (Table 1: to -89.07), here to the pole.
+    DeclinationZone("SUPERWASP_DR1_MOC", ((-90.0, -20.0), (20.0, 66.0)), "SuperWASP DR1"),
+)
 
 
 def build_zone_moc(zone: DeclinationZone) -> str:
-    """Builds the MOC string of a declination band.
+    """Builds the MOC string of the declination bands.
 
     Args:
         zone: The band definition.
@@ -63,8 +66,11 @@ def build_zone_moc(zone: DeclinationZone) -> str:
     Returns:
         MOC in IVOA ASCII serialisation at ``MOC_ORDER``.
     """
-    corners = SkyCoord([[0.0, zone.dec_min], [360.0, zone.dec_max]], unit="deg")
-    return MOC.from_zone(corners, max_depth=MOC_ORDER).serialize(format="str")
+    moc = MOC.new_empty(MOC_ORDER)
+    for dec_min, dec_max in zone.bands:
+        corners = SkyCoord([[0.0, dec_min], [360.0, dec_max]], unit="deg")
+        moc = moc.union(MOC.from_zone(corners, max_depth=MOC_ORDER))
+    return moc.serialize(format="str")
 
 
 def render_module(zones: tuple[DeclinationZone, ...]) -> str:
@@ -88,8 +94,9 @@ def render_module(zones: tuple[DeclinationZone, ...]) -> str:
             f'    "{line} "' if i < len(lines) - 1 else f'    "{line}"'
             for i, line in enumerate(lines)
         )
+        limits = " and ".join(f"{dec_min:g} to {dec_max:g}" for dec_min, dec_max in zone.bands)
         parts.append(
-            f"\n# Declination {zone.dec_min:g} to {zone.dec_max:g} deg, all right ascensions, "
+            f"\n# Declination {limits} deg, all right ascensions, "
             f"order {MOC_ORDER}.\n# Used by {zone.used_by}. The boundary cells make the zone "
             "reach a little beyond its edge.\n"
             f"{zone.constant} = (\n{body}\n)\n"

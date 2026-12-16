@@ -13,6 +13,7 @@ from lc_discovery.providers.superwasp_dr1.catalog import catalog_from_objects, r
 from lc_discovery.providers.superwasp_dr1.lightcurve import fetch_series
 from lc_discovery.providers.superwasp_dr1.search import search_position
 from lc_discovery.providers.superwasp_dr1.votable import issue_votable
+from lc_discovery.shared.sky_zones import SUPERWASP_DR1_MOC
 
 
 class SuperWaspDr1Provider(MissionLightcurveProvider):
@@ -30,7 +31,8 @@ class SuperWaspDr1Provider(MissionLightcurveProvider):
         "Time coverage: 2004 to 2008. Times are HJD; the archive does not name the time scale, "
         "and UTC was found by this package.\n"
         "Sky: declination +20 to +66 and -20 to almost -90 degrees; crowded fields near the "
-        "Galactic plane were mostly avoided.\n"
+        "Galactic plane were mostly avoided. Not every field inside these limits was observed, "
+        "so a search there can be empty.\n"
         "Objects: about 18 million. The pixels are 13.7 arcsec wide, so a close neighbour can "
         "add its light.\n"
         "Please check the data before use. The archive's values are issued unchanged, and some "
@@ -56,11 +58,12 @@ class SuperWaspDr1Provider(MissionLightcurveProvider):
     subset_description = ""
     group_rank = 1
     # Time: 2 May 2004 (Butters et al. 2010, section 3) to the night of 9 August 2008.
-    # Sky: the paper (section 3) gives only the declination limits, see the description.
+    # Sky: the declination limits of the paper (section 3), +20 to +66 and -20 to the pole.
+    # Not every field inside them was observed; an empty search there is normal.
     # Spectrum: the limits of
     # WASP/SuperWASP.SW at SVO, 4012.5 to 7502.5 angstrom; the 2004 data reach further.
     coverage = MissionCoverage(
-        spatial=None,
+        spatial=SUPERWASP_DR1_MOC,
         temporal=((53127.0, 54689.0),),
         spectral=((2.6477e-19, 4.9507e-19),),
         waveband=WAVEBAND_OPTICAL,

@@ -203,6 +203,21 @@ def test_moc_strings_parse_and_cover_the_expected_sky():
     assert not south.any()
 
 
+def test_superwasp_covers_the_two_declination_bands_of_the_paper():
+    """Butters et al. 2010, section 3: +20 to +66, and south of -20 almost to the pole."""
+    mocpy = pytest.importorskip("mocpy")
+    import astropy.units as u
+
+    coverage = _missions()["superwasp_dr1"].coverage
+    assert coverage.temporal == ((53127.0, 54689.0),)
+    moc = mocpy.MOC.from_string(coverage.spatial)
+    for ra in (0, 90, 180, 270):
+        inside = [-90, -89.07, -50, -20, 20, 45, 65.86]
+        outside = [-18, 0, 18, 68, 89]
+        assert moc.contains_lonlat([ra] * len(inside) * u.deg, inside * u.deg).all()
+        assert not moc.contains_lonlat([ra] * len(outside) * u.deg, outside * u.deg).any()
+
+
 def test_coverage_must_be_the_dataclass():
     with pytest.raises(ValueError, match="MissionCoverage"):
         validate_coverage("m", {"spatial": None})

@@ -184,3 +184,27 @@ One zero point for `flux2` cannot describe this, and the archive gives none for 
 A separate group is also needed for the errors: an error column belongs to the value column of the
 same photcal group. `flux` with `flux_err`, `flux2` with `flux2_err` and `mag` with `mag_err` are
 three groups.
+
+## 6. Coverage
+
+`list_missions()` reports the coverage of the whole survey, not of one star.
+
+- **Time:** 2 May 2004 to the night of 9 August 2008 (the paper, section 3), one interval.
+- **Space:** the two declination bands of the paper, section 3: "the data from the Northern
+  hemisphere cover the sky north of +20 deg and south of +66 deg, in the Southern hemisphere it is
+  south of -20 deg almost to the pole" (Table 1: to -89.07). The southern band is declared to the
+  pole. The map is `SUPERWASP_DR1_MOC` in `shared/sky_zones.py`, written by
+  `tools/build_sky_zones.py`; its cells of about 1 degree reach a little beyond the limits.
+- **Spectrum:** the limits of `WASP/SuperWASP.SW` at SVO.
+
+**The sky map is larger than the observed sky,** on purpose: an empty search is better than a missed
+light curve. On 2026-12-16 the archive was searched at 29 positions, radius 0.5 degrees:
+
+| Declination | Positions with objects |
+| --- | --- |
+| +80, +68 | 0 of 4 |
+| +64, +40, +38, +22 | 7 of 7 |
+| +15, +5, -5, -15 | 0 of 8 |
+| -22 | 2 of 2 |
+| -30, -45 (near the Galactic plane) | 0 of 2 |
+| -50, -80, -88 | 2 of 6 |
