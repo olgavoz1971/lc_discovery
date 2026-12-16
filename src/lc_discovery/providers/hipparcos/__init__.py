@@ -1,0 +1,1 @@
+"""Hipparcos epoch photometry plugin."""
