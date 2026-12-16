@@ -208,17 +208,16 @@ What an archive sends, it sends; what we issue follows the rule.
 issued in the test suite, the saved Gaia DR4 files, and live ones from
 `ogle_ocvs` and `personal_ts`. `kepler_k2` was checked in the code only. The genuine
 Gaia DR4 CCD file breaks the rule (`af_*` and `sm_*` share one group), but the
-one we issue has a group for `flux` with `flux_error` and one for `mag`.
+one we issue has a group for `flux` with `flux_error` and one for `mag` with
+`mag_error`.
 
 Open:
 
 1. **A general test:** check the groups of every issued light curve, so that a
    new plugin cannot break the rule. Best with `calibration_problems()`, after
    volightcurve has that check.
-2. **Gaia DR4 `mag` has no error.** It is in its own group, because its zero
-   point differs from that of `flux`, so the error cannot be found or calculated
-   from the group. Possible: issue `mag_error`, calculated by volightcurve from
-   `flux_over_error`, which needs no zero point. To discuss.
+2. **Gaia DR4 `mag` has no error: done 2026-12-16.** `mag_error` is issued,
+   calculated by volightcurve from `flux_over_error`.
 3. **`shared/gaia_epoch_mag_error.py` calculates magnitude errors itself.** The
    decision is that all conversions are in volightcurve only, and it has
    `snr_to_mag_err`. Replace.

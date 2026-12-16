@@ -352,6 +352,7 @@ switched on):
 | `flux_error` | `sm_flux_error` / `af_flux_error[i]` | archive unit, archive UCD |
 | `flux_over_error` | `sm_flux_over_error` / `af_flux_over_error[i]` | archive UCD |
 | `mag` | `sm_mag` / `af_mag[i]` | `mag`, archive UCD |
+| `mag_error` | added: calculated from `flux_over_error` (below) | `mag`, `stat.error;` + UCD of `mag` |
 | `ccd_strip` | added: `SM` or `AF`, the focal-plane strip that took the observation (`AF` on every row with SM left out) | `meta.id` |
 | `af_position` | added: `i + 1` for AF, masked for SM (array position, not a strip number) | - |
 | `transit_id`, `transit_acq_flags`, `transit_proc_flags` | the transit row, repeated on each of its rows | archive UCD |
@@ -365,8 +366,8 @@ observations are left out." and `af_position` drops "empty for SM rows".
 Explanations follow the archive text without a prefix
 (calibration notes on `flux`, `flux_error`, `mag`; "Repeated on every row of
 the transit." on the transit columns). Where the archive has no description
-the text says `(none in the archive)`. The two added columns, `ccd_strip` and
-`af_position`, describe what they hold. Columns
+the text says `(none in the archive)`. The added columns, `mag_error`,
+`ccd_strip` and `af_position`, describe what they hold. Columns
 that are not taken from the archive are agreed with the developer before
 they are issued.
 
@@ -386,12 +387,13 @@ band, sorted by time:
 | `flux_error` | `<band>_flux_error` | archive unit, archive UCD |
 | `flux_over_error` | `<band>_flux_over_error` | archive UCD |
 | `mag` | `<band>_mag` | `mag`, archive UCD |
+| `mag_error` | added: calculated from `flux_over_error` (below) | `mag`, `stat.error;` + UCD of `mag` |
 | `n_obs` | `g_n_obs` (G only) | archive UCD |
 | `transit_id`, `transit_acq_flags`, `transit_proc_flags` | the transit row | archive UCD |
 
 `<band>` is `g`, `bp` or `rp`. Every column carries the archive's own
 description; `flux`, `flux_error` and `mag` add the calibration note of
-their band. No column is added. The flag arrays `phot_ccd_proc_flags` and
+their band. Only `mag_error` is added. The flag arrays `phot_ccd_proc_flags` and
 `xp_ccd_info_flags` are not carried (layout unknown). The PhotCal used is
 the file's GROUP whose `filterIdentifier` is the band's (`GAIA/GAIA4.G`,
 `GAIA/GAIA4.Gbp`, `GAIA/GAIA4.Grp`); none, or more than one, is refused.
@@ -401,11 +403,22 @@ leftmost `meta.code` column not unique per row; `transit_id` is unique).
 AA And (2026-12-08): G 137 rows, BP 122, RP 122.
 
 An AF entry whose time is masked is dropped; other masked values stay masked.
-No magnitude error is derived. The per-CCD flag arrays are not carried
-(section 3). `TIMESYS` is copied from the product.
+The per-CCD flag arrays are not carried (section 3). `TIMESYS` is copied from the product.
 `source_id` and `solution_id` are kept as table PARAMs. The file is written
 by `volightcurve.write_vo_lightcurve` as TABLEDATA (lower-case `photcal`
 GROUPs, which `volightcurve` reads).
+
+**`mag_error` is not an archive column.** The archive gives no magnitude error,
+but it lists `flux_over_error` in the same PhotCal GROUP as the magnitude, so
+the error can be calculated from the archive file. We issue two PhotCals
+(below) and lose that link, so the plugin adds the column:
+`mag_error = 2.5/ln(10) / flux_over_error`, calculated by `volightcurve`
+(`snr_to_mag_err`). It is first-order error propagation, without the
+uncertainty of the zero point, and it means little at a signal-to-noise ratio
+of a few or less. The cell is empty where `mag` is empty, or where
+`flux_over_error` is empty, zero or negative. `mag_error` is in the PhotCal
+GROUP of `mag`, so `volightcurve` finds it as the error of `mag`. The FIELD
+description says how the column is calculated and where it fails.
 
 Each issued light curve has **two PhotCals**, one per kind of column
 (values for G; BP and RP below):
@@ -413,7 +426,7 @@ Each issued light curve has **two PhotCals**, one per kind of column
 | GROUP | Columns | zeroPointFlux | zeroPointReferenceMagnitude | Converts to |
 |---|---|---|---|---|
 | `photcal_flux` | `flux`, `flux_error` | `1 'electron'.s**-1` | **G0 = 25.6273** (official, v3.5) | Gaia G magnitude, official DR4 system |
-| `photcal_mag` | `mag` | `3328.164 Jy` (product) | **0** | flux density in Jy |
+| `photcal_mag` | `mag`, `mag_error` | `3328.164 Jy` (product) | **0** | flux density in Jy |
 
 Both carry the product's `filterIdentifier`, `magnitudeSystem` (`Vega`) and
 `effectiveWavelength`, and a `DESCRIPTION` explaining where their values

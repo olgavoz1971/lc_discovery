@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 import requests
 from astropy.table import Table
-from volightcurve import VOLightCurve
+from volightcurve import PhotCal, PhotDM, VOLightCurve
 
 from lc_discovery.errors import ProviderUnavailableError
 from lc_discovery.lc_key import decode_lc_key, encode_lc_key
@@ -20,6 +20,7 @@ from lc_discovery.providers.gaia_dr4_esac import config, datalink
 from lc_discovery.providers.gaia_dr4_esac import provider as provider_module
 from lc_discovery.providers.gaia_dr4_esac.catalog import map_source_table_to_catalog
 from lc_discovery.providers.gaia_dr4_esac.fetch_metadata import (
+    _add_mag_error,
     flatten_ccd_product,
     issue_transit_band,
 )
@@ -395,7 +396,7 @@ def test_ccd_sampling_one_row_per_ccd_with_archive_calibration(monkeypatch):
     assert (timesys.timescale, timesys.refposition) == ("TCB", "BARYCENTER")
     assert float(timesys.timeorigin) == pytest.approx(2455197.5)
 
-    assert set(volc.photdms) == {"flux", "flux_error", "mag"}
+    assert set(volc.photdms) == {"flux", "flux_error", "mag", "mag_error"}
     mag_cal = volc.photdms["mag"].photcal
     assert mag_cal.zp_flux.value == pytest.approx(float(PRODUCT_ZP))
     assert str(mag_cal.zp_flux.unit) == "Jy"
@@ -483,14 +484,14 @@ def _issue(band_code, raw=None):
 
 def test_transit_sampling_one_band_one_row_per_transit_with_a_time():
     """G and RP keep all three transits; BP drops the transit without a BP time; sorted by time."""
-    expected_columns = ["obs_time", "flux", "flux_error", "flux_over_error", "mag",
+    expected_columns = ["obs_time", "flux", "flux_error", "flux_over_error", "mag", "mag_error",
                         "transit_id", "transit_acq_flags", "transit_proc_flags"]
     for code, n_rows in (("G", 3), ("BP", 2), ("RP", 3)):
         _out, volc = _issue(code)
         table = volc.table
         assert len(table) == n_rows
         assert np.all(np.diff(np.asarray(table["obs_time"], dtype=float)) > 0)
-        columns = expected_columns[:5] + (["n_obs"] if code == "G" else []) + expected_columns[5:]
+        columns = expected_columns[:6] + (["n_obs"] if code == "G" else []) + expected_columns[6:]
         assert table.colnames == columns
     assert list(_issue("BP")[1].table["transit_id"]) == [11, 33]
     assert list(_issue("G")[1].table["transit_id"]) == [11, 33, 22]
@@ -531,6 +532,32 @@ def test_transit_sampling_describes_every_column():
     assert "25.3373" in " ".join(table["flux"].description.split())
     assert b'name="photometric_system"' in out
     assert "Number of G CCD observations." == _issue("G")[1].table["n_obs"].description
+
+
+def test_mag_error_is_added_and_belongs_to_mag(monkeypatch):
+    """Every product issues mag_error = 2.5/ln(10) / flux_over_error, linked to mag by its group."""
+    for name, out in _issued_variants(monkeypatch).items():
+        volc = VOLightCurve(io.BytesIO(out), strict=True)
+        table = volc.table
+        snr = np.ma.filled(np.ma.asarray(table["flux_over_error"], dtype=float), np.nan)
+        error = np.ma.filled(np.ma.asarray(table["mag_error"], dtype=float), np.nan)
+        assert np.isfinite(error).any(), name
+        np.testing.assert_allclose(error, 1.0857362047581296 / snr, rtol=1e-6, err_msg=name)
+        assert str(table["mag_error"].unit) == "mag"
+        assert table["mag_error"].info.meta["ucd"] == f"stat.error;{table['mag'].info.meta['ucd']}"
+        assert "Not in the Gaia archive" in " ".join(table["mag_error"].description.split())
+        assert volc.columns_in_group("mag") == ["mag", "mag_error"], name
+        assert volc.error_link("mag").column == "mag_error"
+        assert volc.error_link("flux").column == "flux_error"
+
+
+def test_mag_error_is_empty_without_a_magnitude_or_a_positive_ratio():
+    """No magnitude, or a missing, zero or negative flux_over_error, gives an empty cell."""
+    table = Table({"mag": np.ma.array([15.0, 15.0, 15.0, 15.0, 15.0], mask=[0, 1, 0, 0, 0]),
+                   "flux_over_error": np.ma.array([100.0, 100.0, 1.0, 0.0, -5.0], mask=[0, 0, 1, 0, 0])})
+    _add_mag_error(table, PhotDM(photcal=PhotCal(zp_flux=3328.164, zp_flux_unit="Jy", zp_mag=0.0)))
+    assert np.ma.getmaskarray(table["mag_error"]).tolist() == [False, True, True, True, True]
+    assert table["mag_error"][0] == pytest.approx(0.010857362)
 
 
 def test_transit_sampling_refuses_band_without_photcal():

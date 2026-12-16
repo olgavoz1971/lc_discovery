@@ -9,10 +9,13 @@
 Time metadata comes from the file's own TIMESYS. Each issued light curve
 carries two PhotCals (docs/providers/gaia_dr4_esac.md, section 4):
 
-- ``mag``: the file's own PhotCal for the band (filter, zero-point flux in
+- ``mag``, ``mag_error``: the file's own PhotCal for the band (filter, zero-point flux in
   Jy, Vega, wavelength), plus reference magnitude 0, the meaning of a Vega
   zero-point flux (the flux of a magnitude-0 source); converts magnitudes to
   Jy. The magnitudes are the archive's, on the processing zero point (v3.4).
+  ``mag_error`` is not in the archive: volightcurve calculates it from
+  ``flux_over_error`` (``_add_mag_error``). The archive links the two columns
+  by one PhotCal GROUP; with two PhotCals the issued file cannot.
 - ``flux``, ``flux_error`` (electron/s): the pair (1 electron/s, ZP) with the
   band's official DR4 zero point (v3.5) from ``config.GAIA_DR4_BANDS``. It is
   not in the file (see config.py and
@@ -59,7 +62,8 @@ _FLAT_SERIES = (
     ("mag", "sm_mag", "af_mag"),
 )
 _FLUX_OUTPUTS = ("flux", "flux_error")
-_MAG_OUTPUTS = ("mag",)
+_MAG_ERROR = "mag_error"  # added, not in the archive
+_MAG_OUTPUTS = ("mag", _MAG_ERROR)
 _CALIBRATED_OUTPUTS = _FLUX_OUTPUTS + _MAG_OUTPUTS
 _TRANSIT_COLUMNS = ("transit_id", "transit_acq_flags", "transit_proc_flags")
 
@@ -133,6 +137,14 @@ def _photometric_system_info(band: config.GaiaBand) -> dict:
         ),
     }
 
+
+_MAG_ERROR_DESCRIPTION = (
+    "Uncertainty of mag. Not in the Gaia archive: calculated from the archive signal-to-noise ratio "
+    "as 2.5/ln(10) / flux_over_error (first-order error propagation). The uncertainty of the zero "
+    "point is not included. Good for high signal-to-noise ratios; at 10 the true interval is already "
+    "asymmetric, and at a few or less the value means little. Empty where mag is empty, or where "
+    "flux_over_error is empty, zero or negative."
+)
 
 _TRANSIT_NOTE = "Repeated on every row of the transit."
 
@@ -687,6 +699,24 @@ def flatten_ccd_product(
     )
 
 
+def _add_mag_error(out_table: Table, mag_photdm: PhotDM) -> None:
+    """Adds ``mag_error`` after ``mag``, calculated by volightcurve from ``flux_over_error``.
+
+    Args:
+        out_table (astropy.table.Table): Issued columns with ``flux_over_error`` and
+            ``mag``; changed in place.
+        mag_photdm (PhotDM): Calibration of ``mag``; its zero-point type gives the formula.
+    """
+    snr = np.ma.filled(np.ma.asarray(out_table["flux_over_error"], dtype=float), np.nan)
+    sigma = mag_photdm.photcal.zero_point.snr_to_mag_err(snr)
+    values = np.ma.masked_invalid(sigma.value)
+    values = np.ma.masked_where(np.ma.getmaskarray(np.ma.masked_invalid(out_table["mag"])), values)
+    column = MaskedColumn(values, name=_MAG_ERROR, unit=sigma.unit, description=_MAG_ERROR_DESCRIPTION)
+    out_table.add_column(column, index=out_table.colnames.index("mag") + 1)
+    mag_ucd = (out_table["mag"].info.meta or {}).get("ucd") or "phot.mag"
+    out_table[_MAG_ERROR].info.meta = {"ucd": f"stat.error;{mag_ucd}"}
+
+
 def _write_light_curve(
     out_table: Table,
     *,
@@ -703,11 +733,12 @@ def _write_light_curve(
     n_input_rows: int,
     extra_table_params: list[dict] | None = None,
 ) -> bytes:
-    """Runs the optional zero-point check, attaches the two PhotCals and writes the VOTable.
+    """Runs the optional zero-point check, adds ``mag_error`` and the two PhotCals, writes the VOTable.
 
     Args:
         out_table (astropy.table.Table): Issued columns with ``flux``,
-            ``flux_error`` and ``mag``, sorted by time.
+            ``flux_error``, ``flux_over_error`` and ``mag``, sorted by time;
+            ``mag_error`` is added to it.
         band (config.GaiaBand): Band of the light curve.
         archive_photcal (ArchivePhotCal): The file's PhotCal for this band.
         flux_unit (str): VOUnit text of the flux columns (``_flux_unit_text``).
@@ -733,6 +764,7 @@ def _write_light_curve(
         )
 
     mag_photdm = archive_photcal.mag_photdm(band)
+    _add_mag_error(out_table, mag_photdm)
     # flux_unit is the flux columns' own VOUnit text (_flux_unit_text).
     flux_photdm = archive_photcal.flux_photdm(flux_unit, band)
     photdms = {name: flux_photdm for name in _FLUX_OUTPUTS}
