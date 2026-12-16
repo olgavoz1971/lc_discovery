@@ -263,15 +263,10 @@ print(json.dumps(found))
 def _unexpected(problems: dict[str, list[str]]) -> dict[str, list[str]]:
     """Problems of a light curve without zero points, apart from their absence.
 
-    Every column must lack both. Without a zero-point flux the comparison of its unit with the
-    column's unit says nothing, so that sentence is left out too.
+    Every column must lack both.
     """
     assert problems and all(_NO_ZERO_POINTS <= set(texts) for texts in problems.values()), problems
-    rest = {
-        column: [text for text in texts
-                 if text not in _NO_ZERO_POINTS and "not equivalent to the zero-point flux unit" not in text]
-        for column, texts in problems.items()
-    }
+    rest = {column: [text for text in texts if text not in _NO_ZERO_POINTS] for column, texts in problems.items()}
     return {column: texts for column, texts in rest.items() if texts}
 
 
