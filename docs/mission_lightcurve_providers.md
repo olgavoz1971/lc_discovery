@@ -322,6 +322,17 @@ Package: `src/lc_discovery/providers/asassn/` (`AsassnProvider`, id `asassn`).
 | Fetch | Two requests to V3 (original image, difference image), joined by image: one row per image. Difference + reference flux is calculated. `lc_key`: `star_id` or `transient_id`, and `band` |
 | Cache | None |
 
+### ASAS-3 adapter
+
+Package: `src/lc_discovery/providers/asas3/` (`Asas3Provider`, id `asas3`).
+
+| Area | Behaviour |
+|------|-----------|
+| Discovery | Web search of the Warsaw archive, by position only; one row for each designation, all observed fields together; positions are rounded (8 arcsec); no dates; no time filter. See [asas3.md](providers/asas3.md) |
+| Truncation | The nearest 100 stars are listed; the archive has no limit |
+| Fetch | One text file with every entry within 25 arcsec; all rows are issued, and `is_requested` marks the star that was asked for. `lc_key`: `designation` |
+| Cache | None |
+
 ### SuperWASP adapter
 
 Package: `src/lc_discovery/providers/superwasp_dr1/` (`SuperWaspDr1Provider`, id `superwasp_dr1`).

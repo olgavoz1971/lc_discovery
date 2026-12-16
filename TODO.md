@@ -177,7 +177,8 @@ Decisions (2026-12-16):
   its own photcal group.
 - The errors are normal error columns. Columns, table and plugin description warn
   that they are averages for the frame.
-- One light curve for a star, all fields together; `dataset` is the label column.
+- One light curve for a star, all fields together; `is_requested` is the default
+  label column; `designation`, `field` (the dataset) and `grade` can be chosen too.
 - `is_requested` (1 or 0) marks the rows of the star that was asked for; the user
   decides what to remove. Rows without a measurement are kept too.
 - Keep every row the archive returns within 25 arcsec; the archive's designation is
@@ -190,7 +191,7 @@ Decisions (2026-12-16):
 
 Steps: (1) search (done); (2) download (done); (3) VOTable, provider class, registration
 (done 2026-12-16);
-(4) documentation; (5) live check in the application.
+(4) documentation (done 2026-12-16); (5) live check in the application (done 2026-12-16).
 
 **3. NGTS** (`ngts.py`)
 
