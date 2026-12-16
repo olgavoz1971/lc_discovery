@@ -315,8 +315,10 @@ while it is being developed and debugged, and MUST keep that check as a test:
   against mJy passes; `'electron'.s**-1` against Jy does not). It also
   reports links the file declares in disagreement: a column listed by two
   PhotCal GROUPs, or listed by one GROUP while its `FIELD/@ref` names another
-  (`volightcurve` `docs/known_issues.md`, "Rules for reading PhotCal
-  GROUPs"). It changes nothing and never raises.
+  (`volightcurve` `docs/conventions.md`, section 2). It changes nothing and never raises.
+- `calibration_problems()` also reports a photcal group with two fluxes, two magnitudes, or two errors
+  of the same kind: then nobody can tell which error belongs to which column
+  (`volightcurve` `docs/conventions.md`, rule 3.2). Give each value its own group.
 - If it reports anything, fix the plugin's output. Do not change the
   calibration values the archive declares, and do not add calibration the
   archive does not give without the maintainers' agreement.
@@ -329,7 +331,15 @@ while it is being developed and debugged, and MUST keep that check as a test:
 - Do **not** call the validator in `fetch_lightcurve`: it is a development
   check, not a runtime step.
 
-Example: `test_issued_files_have_usable_calibration_in_a_fresh_process` in
+**Add the plugin to `tests/test_issued_calibration.py`** (MUST): write a function
+that returns every kind of light curve the plugin issues, and add it to `CASES`.
+The test reads them in a fresh process and checks them. A registered plugin
+without a case fails the test. A light curve that has no zero points because its
+source gives none is named there in `WITHOUT_ZERO_POINTS`, with the place where
+this is documented.
+
+Example of further checks of one plugin:
+`test_issued_files_have_usable_calibration_in_a_fresh_process` in
 `tests/test_lc_providers_gaia_dr4_esac.py`.
 
 ### 5.2 The VOTable explains itself (MUST)

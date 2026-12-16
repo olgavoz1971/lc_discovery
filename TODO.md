@@ -213,9 +213,8 @@ one we issue has a group for `flux` with `flux_error` and one for `mag` with
 
 Open:
 
-1. **A general test:** check the groups of every issued light curve, so that a
-   new plugin cannot break the rule. Best with `calibration_problems()`, after
-   volightcurve has that check.
+1. **A general test: done 2026-12-16.** `tests/test_issued_calibration.py` checks
+   the light curves of every registered plugin; a plugin without a case fails.
 2. **Gaia DR4 `mag` has no error: done 2026-12-16.** `mag_error` is issued,
    calculated by volightcurve from `flux_over_error`.
 3. **`shared/gaia_epoch_mag_error.py` calculates magnitude errors itself.** The
