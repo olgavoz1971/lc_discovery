@@ -137,13 +137,16 @@ of 293 stars, 208 706 points each:
 - **No light curve has the four flag counts of the star it is named after.** 290 of the 293 have the
   counts of exactly one other star of the field; the median ratio of the mean flux to `flux_mean` of
   that star is 1.003. Three fit no star.
-- **The names are shifted, not mixed.** The stars of the field were numbered in the order in which the
-  TAP service returned them. A light curve belongs to a star 14 to 46 places before the star it is
-  named after, and this number only grows along the list.
+- **The names are shifted, not mixed.** ESO's catalogue file of the field,
+  `SOURCE_CATALOGUE_NG0532-3633.fits`
+  (<https://dataportal.eso.org/dataPortal/file/ADP.2020-07-02T12:34:04.106>), has one row for each
+  star, and the light curve file has its names in the same order. A light curve belongs to a star 14
+  to 46 rows before the star it is named after, and this number only grows along the file. Example:
+  the light curve named `NGTSJ053457.9-364956` (row 4424) belongs to `NGTSJ053233.1-364844` (row 4378).
 
 A likely reason, not proven: some stars were removed from the list of names but not from the list of
-light curves. Table 2 of the release description gives 7386 stars for this field; the star list has
-7316 with 208 706 points there.
+light curves. Table 2 of the release description gives 7386 stars for this field; the
+catalogue file has 7316 rows.
 
 The original files of the other fields were not checked.
 
