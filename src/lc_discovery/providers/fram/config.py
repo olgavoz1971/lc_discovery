@@ -5,6 +5,7 @@ from __future__ import annotations
 PROVIDER_ID = "fram"
 DISPLAY_NAME = "FRAM"
 SURVEY = "FRAM"
+EXPORT_PROFILE = PROVIDER_ID
 
 # "plain GET endpoints, which scripts may query directly, with no login needed"
 # (http://fram.fzu.cz/archive/search/photometry/, 2026-12-16)
@@ -14,10 +15,15 @@ TIMEOUT_SECONDS = (10, 120)  # to connect, to read
 # ten minutes: the same request worked when it was repeated (2026-12-16).
 PREPARING_STATUS = (502, 504)
 
-# The archive has no star list. A light curve is every measurement this close to the position.
-# At 10 arcsec 79 % of the rows of WASP-18 were lost (3176 of 14898 left, 2026-12-16).
-DEFAULT_RADIUS_ARCSEC = 40.0
-MAX_RADIUS_ARCSEC = 60.0
+# The archive has no star list. A light curve is every measurement this close to the position, and
+# the measured positions on the wide-field cameras move by tens of arcseconds. Each band is given
+# twice, so that the user can choose: radius in arcseconds and the text of the result table.
+# V band of three stars, clean points at 3, 10 and 40 arcsec (2026-12-16): AA And 213, 397, 909;
+# WASP-18 199, 573, 2924; RR Lyr 32, 693, 1177.
+RADII_ARCSEC = {
+    10.0: "10 asec",
+    40.0: "40 asec",
+}
 
 # Arcseconds in a pixel, by site and by the letters of the camera name. From the telescope
 # descriptions at http://fram.fzu.cz/; the assignment of the names is from lcserver
@@ -46,3 +52,19 @@ BANDS = {
     "z": None,
     "N": None,
 }
+# SVO Filter Profile Service, Vega system (2026-12-16): ZeroPoint in Jy and WavelengthEff in
+# metres. Our choice: the archive gives neither a zero point nor a magnitude system.
+MAG_SYS = "Vega"
+CALIBRATION = {
+    "B": (4323.9083402529, 4369.5312126406e-10),
+    "V": (3617.5031467419, 5467.5739972259e-10),
+    "R": (3072.8287108195, 6357.3538564366e-10),
+    "I": (2452.0236969678, 7828.6503589813e-10),
+}
+BAND_UCD = {"B": "em.opt.B", "V": "em.opt.V", "R": "em.opt.R", "I": "em.opt.I"}
+
+MJD_ORIGIN = 2400000.5
+# The column "time" of the archive is "UTC date and time of the exposure" and equals "mjd".
+TIMESCALE = "UTC"
+# Not stated by the archive: refposition is written as UNKNOWN.
+REFPOSITION = None

@@ -62,33 +62,39 @@ def archive(monkeypatch):
     return state
 
 
-def test_one_row_for_each_band(archive):
-    archive["answers"] = [(200, votable(
+def test_one_row_for_each_band_and_radius(archive):
+    wide = votable(
         row("cta-s1", "WF0", "V", 9.28, 19, 1, mjd=59000.5),
-        row("cta-s0", "WF0", "V", 9.30, 5, 2, good=0, mjd=59002.5),
-        row("cta-s1", "WF0", "N", 9.00, 3, 3),
+        row("cta-s0", "WF0", "V", 9.30, 5, 2, mjd=59002.5),
+        row("cta-s0", "WF0", "V", 5.00, 5, 5, good=0, mjd=59009.5),
         row("auger", "WF8", "U", 9.90, 1, 4),
-    ))]  # fmt: skip
-    rows = search_position(RA, DEC, 40.0)
-    assert list(rows["filter_name"]) == ["N", "V", "U"]  # an unknown band is not lost
-    assert list(rows["filter_identifier"]) == ["", "Generic/Johnson.V", ""]
+        row("auger", "WF8", "B", 9.90, 1, 6, good=0),
+    )
+    narrow = votable(row("cta-s0", "WF0", "V", 9.30, 5, 2, mjd=59002.5))
+    archive["answers"] = [(200, wide), (200, narrow)]
+    rows = search_position(RA, DEC)
+    assert [call["sr"] for call in archive["calls"]] == ["0.0111111", "0.0027778"]
+    # B has no clean point; U is a band we do not know, and it is not lost.
+    assert list(rows["filter_name"]) == ["V", "V", "U"]
+    assert list(rows["radius"]) == ["10 asec", "40 asec", "40 asec"]
+    assert list(rows["filter_identifier"]) == ["Generic/Johnson.V"] * 2 + [""]
     visual = rows[1]
     assert (visual["n_points"], visual["t_min"], visual["t_max"]) == (2, 59000.5, 59002.5)
     assert visual["mag"] == pytest.approx(9.29)
     assert (visual["ra_deg"], visual["dec_deg"], visual["distance_arcsec"]) == (RA, DEC, 0.0)
-    assert "2 of 2 are probably" in visual["provider_note"] and "1 of them pass" in visual["provider_note"]
+    assert "2 of 3 measurements are given" in visual["provider_note"]
     assert "cta-s0/WF0, cta-s1/WF0" in visual["provider_note"]
     request = read_key_payload(decode_lc_key(visual["lc_key"])["payload"])
     assert (request.ra_deg, request.dec_deg, request.radius_arcsec, request.band) == (RA, DEC, 40.0, "V")
 
 
 def test_request_has_all_bands_and_degrees(archive):
-    search_position(-10.0, DEC, 36.0)
-    assert archive["calls"] == [{"ra": "350.0000000", "dec": "-45.6778000", "sr": "0.0100000"}]
+    search_position(-10.0, DEC)
+    assert archive["calls"] == [{"ra": "350.0000000", "dec": "-45.6778000", "sr": "0.0111111"}]
 
 
-def test_nothing_found(archive):
-    assert len(search_position(RA, DEC, 40.0)) == 0
+def test_nothing_found_needs_one_request(archive):
+    assert len(search_position(RA, DEC)) == 0 and len(archive["calls"]) == 1
 
 
 def test_target_depends_on_the_camera_and_the_frame(archive):
@@ -109,12 +115,6 @@ def test_target_depends_on_the_camera_and_the_frame(archive):
     assert np.allclose(table["distance_arcsec"][:3], [35.0, 35.5, 14.9], atol=1e-3)
 
 
-def test_band_without_a_target_has_no_magnitude(archive):
-    archive["answers"] = [(200, votable(row("auger", "NF4", "B", 9.8, 10.0, 1)))]
-    rows = search_position(RA, DEC, 40.0)
-    assert rows["n_points"][0] == 1 and np.ma.is_masked(rows["mag"][0])
-
-
 def test_pixel_scale():
     assert pixel_scale("cta-n", "C0") == 1.52 and pixel_scale("auger", "NF3") == 0.92
     assert pixel_scale("moon", "XX1") == 14.1
@@ -122,21 +122,21 @@ def test_pixel_scale():
 
 def test_a_request_that_timed_out_is_repeated_once(archive):
     archive["answers"] = [(502, b""), (200, votable(row("auger", "WF8", "V", 9.28, 1, 1)))]
-    assert len(search_position(RA, DEC, 40.0)) == 1
-    assert len(archive["calls"]) == 2 and archive["calls"][0] == archive["calls"][1]
+    assert len(search_position(RA, DEC)) == 2
+    assert len(archive["calls"]) == 3 and archive["calls"][0] == archive["calls"][1]
 
 
 def test_second_timeout_tells_to_wait(archive):
     archive["answers"] = [(502, b"")]
     with pytest.raises(ProviderUnavailableError, match="try again in a minute"):
-        search_position(RA, DEC, 40.0)
+        search_position(RA, DEC)
     assert len(archive["calls"]) == 2
 
 
 def test_server_error_is_not_repeated(archive):
     archive["answers"] = [(500, b"")]
     with pytest.raises(ProviderUnavailableError, match="HTTP 500"):
-        search_position(RA, DEC, 40.0)
+        search_position(RA, DEC)
     assert len(archive["calls"]) == 1
 
 
@@ -146,7 +146,7 @@ def test_no_connection(monkeypatch):
 
     monkeypatch.setattr(client.requests, "get", refuse)
     with pytest.raises(ProviderUnavailableError, match="did not answer"):
-        search_position(RA, DEC, 40.0)
+        search_position(RA, DEC)
 
 
 @pytest.mark.parametrize("content", [
@@ -156,13 +156,13 @@ def test_no_connection(monkeypatch):
 def test_unexpected_answer_is_an_error_never_an_empty_result(archive, content):
     archive["answers"] = [(200, content)]
     with pytest.raises(ProviderResponseFormatError, match="unexpected form"):
-        search_position(RA, DEC, 40.0)
+        search_position(RA, DEC)
 
 
-@pytest.mark.parametrize("radius", [0.0, -1.0, 60.1, float("nan")])
+@pytest.mark.parametrize("radius", [0.0, 20.0, 400.0, float("nan")])
 def test_wrong_radius_is_refused_without_a_request(archive, radius):
-    with pytest.raises(ValueError, match="at most 60 arcsec"):
-        search_position(RA, DEC, radius)
+    with pytest.raises(ValueError, match="10 or 40 arcsec"):
+        fetch_measurements(RA, DEC, radius)
     assert archive["calls"] == []
 
 

@@ -23,6 +23,7 @@ import pandas as pd
 import pytest
 import test_asas3_votable
 import test_asassn_v3_lightcurve
+import test_fram_votable
 import test_hipparcos_votable
 import test_lc_providers_aavso_aid
 import test_lc_providers_gaia_dr4_esac
@@ -36,6 +37,7 @@ import test_superwasp_votable
 from astropy.table import Table
 from test_asas3_lightcurve import asas_archive  # noqa: F401  (fixture)
 from test_asassn_v3_lightcurve import v3  # noqa: F401  (fixture)
+from test_fram_search import archive as fram_archive  # noqa: F401  (fixture)
 from test_lc_providers_aavso_aid import offline  # noqa: F401  (fixture)
 from test_ngts import ngts_archive  # noqa: F401  (fixture)
 from test_superwasp_lightcurve import archive  # noqa: F401  (fixture)
@@ -59,6 +61,11 @@ def _asassn(request) -> dict[str, bytes]:
     request.getfixturevalue("v3")
     fetch = test_asassn_v3_lightcurve.fetch
     return {"transient": fetch(), "star": fetch(star_id="77"), "original images only": fetch(band="V")}
+
+
+def _fram(request) -> dict[str, bytes]:
+    state = request.getfixturevalue("fram_archive")
+    return {band: test_fram_votable.issue(state, band) for band in ("B", "V", "R", "I", "z", "N", "U")}
 
 
 def _gaia_dr3_aip(_request) -> dict[str, bytes]:
@@ -238,6 +245,7 @@ CASES = {
     "aavso_aid": _aavso_aid,
     "asas3": _asas3,
     "asassn": _asassn,
+    "fram": _fram,
     "gaia_dr3_aip": _gaia_dr3_aip,
     "gaia_dr3_ari": _gaia_dr3_ari,
     "gaia_dr3_veb": _gaia_dr3_veb,
@@ -258,6 +266,9 @@ CASES = {
 # (plugin, start of the light curve's name) -> where it is documented.
 WITHOUT_ZERO_POINTS = {
     ("aavso_aid", ""): "docs/providers/aavso_aid.md, 3.3",
+    ("fram", "z"): "docs/providers/fram.md",
+    ("fram", "N"): "docs/providers/fram.md",
+    ("fram", "U"): "docs/providers/fram.md",
     ("ngts_dr2", ""): "docs/providers/ngts_dr2.md, 5",
     ("tess", "TASOC"): "docs/providers/tess.md, 3.1",
     ("tess", "GSFC-ELEANOR-LITE"): "docs/providers/tess.md, 3.1",

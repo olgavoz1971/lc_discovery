@@ -1,4 +1,4 @@
-"""Reading of the measurements around a position, and the two columns added to them."""
+"""Reading of the measurements around a position, and the choice of those that are issued."""
 
 from __future__ import annotations
 
@@ -30,15 +30,12 @@ def check_radius(radius_arcsec: float) -> float:
         float: The same radius.
 
     Raises:
-        ValueError: It is not positive or larger than ``config.MAX_RADIUS_ARCSEC``.
+        ValueError: It is not one of ``config.RADII_ARCSEC``.
     """
-    radius = float(radius_arcsec)
-    if not 0.0 < radius <= config.MAX_RADIUS_ARCSEC:
-        raise ValueError(
-            f"{config.DISPLAY_NAME}: the radius must be at most {config.MAX_RADIUS_ARCSEC:g} arcsec. "
-            "The archive has no star list; everything inside the radius goes into one light curve."
-        )
-    return radius
+    if radius_arcsec not in config.RADII_ARCSEC:
+        known = " or ".join(f"{radius:g}" for radius in config.RADII_ARCSEC)
+        raise ValueError(f"{config.DISPLAY_NAME}: the radius must be {known} arcsec.")
+    return radius_arcsec
 
 
 def pixel_scale(site: str, camera: str) -> float:
@@ -134,3 +131,29 @@ def fetch_measurements(ra_deg: float, dec_deg: float, radius_arcsec: float) -> T
     """
     response = download(ra_deg, dec_deg, check_radius(radius_arcsec))
     return read_measurements(response.content, ra_deg=ra_deg, dec_deg=dec_deg, url=response.url)
+
+
+def clean(table: Table) -> Table:
+    """Keeps the measurements that are issued: good ones of the probable star.
+
+    Args:
+        table (astropy.table.Table): Result of ``read_measurements``, or a part of it.
+
+    Returns:
+        astropy.table.Table: Rows with ``good`` and ``is_target``.
+    """
+    good = np.asarray(np.ma.filled(table["good"], False)).astype(bool)
+    return table[good & (np.asarray(table["is_target"]) == 1)]
+
+
+def of_band(table: Table, band: str) -> Table:
+    """Returns the rows of one band.
+
+    Args:
+        table (astropy.table.Table): Result of ``read_measurements``.
+        band (str): Band of the archive.
+
+    Returns:
+        astropy.table.Table: Rows, possibly none.
+    """
+    return table[np.array([str(value) == band for value in table["filter"]], dtype=bool)]

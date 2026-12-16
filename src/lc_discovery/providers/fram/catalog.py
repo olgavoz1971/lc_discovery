@@ -1,4 +1,4 @@
-"""Catalogue rows and ``lc_key`` of the FRAM plugin: one row for each band."""
+"""Catalogue rows and ``lc_key`` of the FRAM plugin: one row for each band and radius."""
 
 from __future__ import annotations
 
@@ -7,10 +7,16 @@ from dataclasses import dataclass
 import numpy as np
 from astropy.table import Table
 
-from lc_discovery.catalog_schema import empty_catalog_table, validate_catalog_table
+from lc_discovery.catalog_schema import (
+    CatalogExtraColumn,
+    empty_catalog_table,
+    validate_catalog_table,
+)
 from lc_discovery.lc_key import encode_lc_key
 from lc_discovery.providers.fram import config
-from lc_discovery.providers.fram.measurements import check_radius
+from lc_discovery.providers.fram.measurements import check_radius, clean, of_band
+
+EXTRA_COLUMNS = (CatalogExtraColumn(field="radius", header="Radius", width=72),)
 
 
 @dataclass(frozen=True)
@@ -55,62 +61,62 @@ def read_key_payload(payload: dict) -> FramRequest:
     return request
 
 
-def _note(rows: Table, radius_arcsec: float) -> str:
-    """Writes the note of a band."""
-    target = rows["is_target"] == 1
-    good = np.ma.filled(rows["good"], False).astype(bool)
+def _note(rows: Table, n_archive: int, radius_arcsec: float) -> str:
+    """Writes the note of a row."""
     cameras = sorted({f"{site}/{ccd}" for site, ccd in zip(rows["site"], rows["ccd"], strict=True)})
     return (
-        f"All measurements within {radius_arcsec:g} arcsec of the searched position; the archive has "
-        f"no star list, so the position is yours. {int(target.sum())} of {len(rows)} are probably the "
-        f"nearest star (is_target = 1), {int((target & good).sum())} of them pass the quality cuts of "
-        f"the archive. mag is the median of the is_target points. Cameras: {', '.join(cameras)}; they "
-        "can differ by tenths of a magnitude."
+        f"Measurements within {radius_arcsec:g} arcsec of the searched position; the archive has no star "
+        "list, so the position is yours, and the radius is fixed, not the one of the search. "
+        f"{len(rows)} of {n_archive} measurements are given: "
+        "those that pass the quality cuts of the archive and are probably the star. mag is their median. "
+        f"Cameras: {', '.join(cameras)}."
     )
 
 
-def catalog_from_measurements(
-    table: Table, *, ra_deg: float, dec_deg: float, radius_arcsec: float
-) -> Table:
-    """Makes one catalogue row for each band.
+def catalog_from_measurements(tables: dict[float, Table], *, ra_deg: float, dec_deg: float) -> Table:
+    """Makes one catalogue row for each band and radius.
+
+    A band without a single clean measurement has no row.
 
     Args:
-        table (astropy.table.Table): Result of ``fetch_measurements``.
+        tables (dict[float, astropy.table.Table]): Radius in arcseconds to the result of
+            ``fetch_measurements`` with it.
         ra_deg (float): Searched right ascension.
         dec_deg (float): Searched declination.
-        radius_arcsec (float): Searched radius.
 
     Returns:
-        astropy.table.Table: Validated catalogue (possibly empty).
+        astropy.table.Table: Validated catalogue (possibly empty), by band, small radius first.
     """
-    bands = np.array([str(value) for value in table["filter"]], dtype=object)
     known = list(config.BANDS)
+    bands = {str(value) for table in tables.values() for value in table["filter"]}
     rows = []
-    for band in sorted(set(bands), key=lambda item: (item not in known, item)):
-        part = table[bands == band]
-        row = {
-            "distance_arcsec": 0.0,
-            "ra_deg": ra_deg,
-            "dec_deg": dec_deg,
-            "object_name": f"FRAM {ra_deg:.5f} {dec_deg:+.5f}",
-            "filter_name": band,
-            "filter_identifier": config.BANDS.get(band) or "",
-            "lc_key": encode_lc_key(
-                config.PROVIDER_ID,
-                {"ra": ra_deg, "dec": dec_deg, "radius": radius_arcsec, "band": band},
-            ),
-            "t_min": float(np.min(part["mjd"])),
-            "t_max": float(np.max(part["mjd"])),
-            "n_points": len(part),
-            "survey": config.SURVEY,
-            "provider_note": _note(part, radius_arcsec),
-        }
-        mags = np.ma.filled(part["mag"][part["is_target"] == 1], np.nan).astype(float)
-        mags = mags[np.isfinite(mags)]
-        row["mag"] = float(np.median(mags)) if len(mags) else np.nan
-        rows.append(row)
+    for band in sorted(bands, key=lambda item: (item not in known, item)):
+        for radius, table in sorted(tables.items()):
+            archive = of_band(table, band)
+            part = clean(archive)
+            if not len(part):
+                continue
+            rows.append(
+                {
+                    "distance_arcsec": 0.0,
+                    "ra_deg": ra_deg,
+                    "dec_deg": dec_deg,
+                    "object_name": f"FRAM {ra_deg:.5f} {dec_deg:+.5f}",
+                    "filter_name": band,
+                    "filter_identifier": config.BANDS.get(band) or "",
+                    "lc_key": encode_lc_key(
+                        config.PROVIDER_ID,
+                        {"ra": ra_deg, "dec": dec_deg, "radius": radius, "band": band},
+                    ),
+                    "t_min": float(np.min(part["mjd"])),
+                    "t_max": float(np.max(part["mjd"])),
+                    "n_points": len(part),
+                    "mag": float(np.median(np.asarray(part["mag"]))),
+                    "survey": config.SURVEY,
+                    "provider_note": _note(part, len(archive), radius),
+                    "radius": config.RADII_ARCSEC[radius],
+                }
+            )
     if not rows:
-        return empty_catalog_table()
-    catalog = Table(rows)
-    catalog["mag"] = np.ma.masked_invalid(catalog["mag"])
-    return validate_catalog_table(catalog)
+        return empty_catalog_table(EXTRA_COLUMNS)
+    return validate_catalog_table(Table(rows), EXTRA_COLUMNS)
