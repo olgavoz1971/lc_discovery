@@ -14,9 +14,9 @@ carries two PhotCals (docs/providers/gaia_dr4_esac.md, section 4):
   zero-point flux (the flux of a magnitude-0 source); converts magnitudes to
   Jy. The magnitudes are the archive's, on the processing zero point (v3.4).
   ``mag_error`` is not in the archive: volightcurve calculates it from
-  ``flux_over_error`` (``_add_mag_error``). The archive links the two columns
-  by one PhotCal GROUP; with two PhotCals the issued file cannot.
-- ``flux``, ``flux_error`` (electron/s): the pair (1 electron/s, ZP) with the
+  ``flux_over_error`` (``_add_mag_error``). The archive has the two columns
+  in one PhotCal GROUP; here ``flux_over_error`` is in the GROUP of ``flux``.
+- ``flux``, ``flux_error`` (electron/s), ``flux_over_error`` (no unit): the pair (1 electron/s, ZP) with the
   band's official DR4 zero point (v3.5) from ``config.GAIA_DR4_BANDS``. It is
   not in the file (see config.py and
   docs/providers/gaia_dr4_esac/gaia_dr4_photometric_calibration.md).
@@ -62,6 +62,7 @@ _FLAT_SERIES = (
     ("mag", "sm_mag", "af_mag"),
 )
 _FLUX_OUTPUTS = ("flux", "flux_error")
+_FLUX_SNR = "flux_over_error"  # in the PhotCal GROUP of flux, as in the archive file
 _MAG_ERROR = "mag_error"  # added, not in the archive
 _MAG_OUTPUTS = ("mag", _MAG_ERROR)
 _CALIBRATED_OUTPUTS = _FLUX_OUTPUTS + _MAG_OUTPUTS
@@ -767,7 +768,7 @@ def _write_light_curve(
     _add_mag_error(out_table, mag_photdm)
     # flux_unit is the flux columns' own VOUnit text (_flux_unit_text).
     flux_photdm = archive_photcal.flux_photdm(flux_unit, band)
-    photdms = {name: flux_photdm for name in _FLUX_OUTPUTS}
+    photdms = {name: flux_photdm for name in (*_FLUX_OUTPUTS, _FLUX_SNR)}
     photdms.update({name: mag_photdm for name in _MAG_OUTPUTS})
     table_params = [
         {"name": param.name, "value": str(param.value), "datatype": param.datatype}

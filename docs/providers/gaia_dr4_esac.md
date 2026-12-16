@@ -411,7 +411,7 @@ GROUPs, which `volightcurve` reads).
 **`mag_error` is not an archive column.** The archive gives no magnitude error,
 but it lists `flux_over_error` in the same PhotCal GROUP as the magnitude, so
 the error can be calculated from the archive file. We issue two PhotCals
-(below) and lose that link, so the plugin adds the column:
+(below), and `flux_over_error` goes with `flux`, so the plugin adds the column:
 `mag_error = 2.5/ln(10) / flux_over_error`, calculated by `volightcurve`
 (`snr_to_mag_err`). It is first-order error propagation, without the
 uncertainty of the zero point, and it means little at a signal-to-noise ratio
@@ -425,7 +425,7 @@ Each issued light curve has **two PhotCals**, one per kind of column
 
 | GROUP | Columns | zeroPointFlux | zeroPointReferenceMagnitude | Converts to |
 |---|---|---|---|---|
-| `photcal_flux` | `flux`, `flux_error` | `1 'electron'.s**-1` | **G0 = 25.6273** (official, v3.5) | Gaia G magnitude, official DR4 system |
+| `photcal_flux` | `flux`, `flux_error`, `flux_over_error` | `1 'electron'.s**-1` | **G0 = 25.6273** (official, v3.5) | Gaia G magnitude, official DR4 system |
 | `photcal_mag` | `mag`, `mag_error` | `3328.164 Jy` (product) | **0** | flux density in Jy |
 
 Both carry the product's `filterIdentifier`, `magnitudeSystem` (`Vega`) and

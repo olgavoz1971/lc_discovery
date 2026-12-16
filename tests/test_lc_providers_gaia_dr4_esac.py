@@ -396,7 +396,7 @@ def test_ccd_sampling_one_row_per_ccd_with_archive_calibration(monkeypatch):
     assert (timesys.timescale, timesys.refposition) == ("TCB", "BARYCENTER")
     assert float(timesys.timeorigin) == pytest.approx(2455197.5)
 
-    assert set(volc.photdms) == {"flux", "flux_error", "mag", "mag_error"}
+    assert set(volc.photdms) == {"flux", "flux_error", "flux_over_error", "mag", "mag_error"}
     mag_cal = volc.photdms["mag"].photcal
     assert mag_cal.zp_flux.value == pytest.approx(float(PRODUCT_ZP))
     assert str(mag_cal.zp_flux.unit) == "Jy"
@@ -547,6 +547,7 @@ def test_mag_error_is_added_and_belongs_to_mag(monkeypatch):
         assert table["mag_error"].info.meta["ucd"] == f"stat.error;{table['mag'].info.meta['ucd']}"
         assert "Not in the Gaia archive" in " ".join(table["mag_error"].description.split())
         assert volc.columns_in_group("mag") == ["mag", "mag_error"], name
+        assert volc.columns_in_group("flux") == ["flux", "flux_error", "flux_over_error"], name
         assert volc.error_link("mag").column == "mag_error"
         assert volc.error_link("flux").column == "flux_error"
 
