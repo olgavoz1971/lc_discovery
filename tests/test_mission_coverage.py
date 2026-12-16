@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 from lc_discovery import MissionCoverage, list_missions
@@ -228,6 +229,19 @@ def test_asas3_covers_the_sky_south_of_28_degrees():
         inside, outside = [-90, -45, 0, 28], [30, 60, 90]
         assert moc.contains_lonlat([ra] * len(inside) * u.deg, inside * u.deg).all()
         assert not moc.contains_lonlat([ra] * len(outside) * u.deg, outside * u.deg).any()
+
+
+def test_ngts_covers_its_fields():
+    mocpy = pytest.importorskip("mocpy")
+    import astropy.units as u
+
+    moc = mocpy.MOC.from_string(_missions()["ngts_dr2"].coverage.spatial)
+    corner = 1.39  # degrees from the centre of a field to its side
+    for ra, dec in ((83.07, -36.56), (6 * 15 + 4.5, -64.68), (221.0, 5.62)):
+        for x, y in ((0, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            near = ra + x * corner / np.cos(np.radians(dec))
+            assert moc.contains_lonlat(near * u.deg, (dec + y * corner) * u.deg).all()
+    assert not moc.contains_lonlat([30, 83, 200] * u.deg, [-36, 30, -80] * u.deg).any()
 
 
 def test_coverage_must_be_the_dataclass():

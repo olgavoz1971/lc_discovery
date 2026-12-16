@@ -29,12 +29,14 @@ import test_lc_providers_kepler_k2
 import test_lc_providers_ogle_ocvs
 import test_lc_providers_panstarrs1_dr2
 import test_lc_providers_tess
+import test_ngts
 import test_superwasp_lightcurve
 import test_superwasp_votable
 from astropy.table import Table
 from test_asas3_lightcurve import asas_archive  # noqa: F401  (fixture)
 from test_asassn_v3_lightcurve import v3  # noqa: F401  (fixture)
 from test_lc_providers_aavso_aid import offline  # noqa: F401  (fixture)
+from test_ngts import ngts_archive  # noqa: F401  (fixture)
 from test_superwasp_lightcurve import archive  # noqa: F401  (fixture)
 
 from lc_discovery.registry import PROVIDERS
@@ -195,6 +197,11 @@ def _panstarrs1_dr2(_request) -> dict[str, bytes]:
     }
 
 
+def _ngts_dr2(request) -> dict[str, bytes]:
+    request.getfixturevalue("ngts_archive")
+    return {"NGTS": test_ngts.fetch()}
+
+
 def _superwasp_dr1(request) -> dict[str, bytes]:
     request.getfixturevalue("archive")
     return {series: test_superwasp_votable.fetch(series) for series in ("filtered", "unfiltered")}
@@ -231,6 +238,7 @@ CASES = {
     "gaia_dr3_veb": _gaia_dr3_veb,
     "gaia_dr4_esac": _gaia_dr4_esac,
     "kepler_k2": _kepler_k2,
+    "ngts_dr2": _ngts_dr2,
     "ogle_ocvs": _ogle_ocvs,
     "panstarrs1_dr2": _panstarrs1_dr2,
     "personal_ts": _personal_ts,
@@ -244,6 +252,7 @@ CASES = {
 # (plugin, start of the light curve's name) -> where it is documented.
 WITHOUT_ZERO_POINTS = {
     ("aavso_aid", ""): "docs/providers/aavso_aid.md, 3.3",
+    ("ngts_dr2", ""): "docs/providers/ngts_dr2.md, 5",
     ("tess", "TASOC"): "docs/providers/tess.md, 3.1",
     ("tess", "GSFC-ELEANOR-LITE"): "docs/providers/tess.md, 3.1",
 }

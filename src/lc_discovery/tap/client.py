@@ -21,6 +21,7 @@ def run_tap_sync_query(
     adql: str,
     *,
     dialect: TapQueryDialect | str,
+    maxrec: int | None = None,
 ) -> Table:
     """Runs a synchronous TAP query and returns the result table.
 
@@ -28,6 +29,8 @@ def run_tap_sync_query(
         tap_url (str): TAP service base URL.
         adql (str): Complete ADQL query string.
         dialect (TapQueryDialect or str): TAP ``LANG`` value (e.g. ``ADQL-2.1``).
+        maxrec (int, optional): Row limit to ask for. Needed where the service's default
+            limit is smaller than the expected result.
 
     Returns:
         astropy.table.Table: Query result (possibly empty).
@@ -66,7 +69,8 @@ def run_tap_sync_query(
 
     try:
         service = pyvo.dal.TAPService(tap_url)
-        result = service.run_sync(adql, language=language)
+        limit = {} if maxrec is None else {"maxrec": maxrec}
+        result = service.run_sync(adql, language=language, **limit)
         table = result.to_table()
         logger.info(
             "TAP sync query tap_url=%s dialect=%s rows=%s",
