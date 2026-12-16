@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from astropy.table import Table
 
 from lc_discovery.base import MissionCapabilities, MissionLightcurveProvider
@@ -9,9 +11,21 @@ from lc_discovery.catalog_schema import empty_catalog_table
 from lc_discovery.coverage import WAVEBAND_OPTICAL, MissionCoverage
 from lc_discovery.lc_key import decode_lc_key
 from lc_discovery.providers.ngts_dr2 import config
-from lc_discovery.providers.ngts_dr2.archive import fetch_star, search_position
-from lc_discovery.providers.ngts_dr2.votable import catalog_from_stars, issue_votable
+from lc_discovery.providers.ngts_dr2.archive import (
+    fetch_star,
+    find_stars_with_counts,
+    search_position,
+)
+from lc_discovery.providers.ngts_dr2.votable import (
+    assignment_check,
+    catalog_from_stars,
+    issue_votable,
+    summarise,
+)
 from lc_discovery.shared.sky_zones import NGTS_DR2_MOC
+
+
+logger = logging.getLogger(__name__)
 
 
 class NgtsDr2Provider(MissionLightcurveProvider):
@@ -26,9 +40,10 @@ class NgtsDr2Provider(MissionLightcurveProvider):
         "WARNING: some light curves do not fit their star in the star list of the same release, and "
         "may belong to another star. In a test on 2026-12-16, 28 of the 72 fields were affected. In "
         "the one original file that was checked, the light curves have the names of other stars. "
-        "The plugin compares every light curve with the star list "
-        "and writes the result into the file (INFO assignment_check); if they do not fit, the table "
-        "description begins with a warning. The light curve is issued in any case.\n"
+        "Search rows of these fields have a warning (provider_note). Every downloaded light curve is "
+        "compared with the star list; a wrong one has a warning at the start of the table description "
+        "and in the INFO assignment_check, with the star that fits, if there is exactly one. The "
+        "light curve is issued in any case, and its name is not changed.\n"
         "Where from: the ESO catalogue service (https://archive.eso.org/tap_cat).\n"
         "Bands: one broad band, 520 to 890 nm. Only relative photometry: flux in adu/s without a "
         "zero point, so there are no magnitudes.\n"
@@ -154,4 +169,12 @@ class NgtsDr2Provider(MissionLightcurveProvider):
         if not self.validate_lc_key(lc_key):
             raise ValueError(f"{self.display_name}: invalid lightcurve key.")
         source_id = str(decode_lc_key(lc_key)["payload"].get("source_id") or "")
-        return issue_votable(*fetch_star(source_id))
+        star, rows = fetch_star(source_id)
+        curve = summarise(rows)
+        same_counts = None
+        if curve.flag_counts != star.flag_counts:
+            try:
+                same_counts = find_stars_with_counts(star.n_points, curve.flag_counts)
+            except ValueError as exc:  # only a suggestion: the light curve is issued without it
+                logger.warning("%s: no search for the star that fits: %s", self.display_name, exc)
+        return issue_votable(star, rows, *assignment_check(star, curve, same_counts))

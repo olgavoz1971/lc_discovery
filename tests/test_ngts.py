@@ -13,15 +13,16 @@ from volightcurve import VOLightCurve
 from lc_discovery.catalog_schema import read_discovery_truncation_meta
 from lc_discovery.errors import ProviderResponseFormatError
 from lc_discovery.lc_key import encode_lc_key
-from lc_discovery.providers.ngts_dr2 import archive
+from lc_discovery.providers.ngts_dr2 import archive, config
 from lc_discovery.providers.ngts_dr2.provider import NgtsDr2Provider
 
 STAR = "NGTSJ053202.8-361347"
 OTHER = "NGTSJ053202.6-361326"
 
 
-def source(name=STAR, ra=83.0120632853948, dec=-36.22984711264595, mag=14.5957, counts=(0, 1, 1, 1)):
-    return (name, ra, dec, mag, 218.46893, 5, *counts)
+def source(name=STAR, ra=83.0120632853948, dec=-36.22984711264595, mag=14.5957, counts=(0, 1, 1, 1),
+           flux=218.46893, n_points=5):
+    return (name, ra, dec, mag, flux, n_points, *counts)
 
 
 def source_table(*rows):
@@ -43,10 +44,15 @@ def curve_table():
 @pytest.fixture
 def ngts_archive(monkeypatch):
     """Answers the queries with ``state``; records them."""
-    state = {"stars": source_table(source()), "curve": curve_table(), "queries": []}
+    state = {"stars": source_table(source()), "curve": curve_table(), "same_counts": source_table(),
+             "queries": []}
 
     def fake(tap_url, adql, *, dialect, maxrec=None):
         state["queries"].append((adql, maxrec))
+        if "npts_total = " in adql:
+            if isinstance(state["same_counts"], Exception):
+                raise state["same_counts"]
+            return state["same_counts"].copy()
         return state["curve" if "NGTS_LC_V2" in adql else "stars"].copy()
 
     monkeypatch.setattr(archive, "run_tap_sync_query", fake)
@@ -65,16 +71,24 @@ def infos(payload):
     return {info.name: str(info.value) for info in parse(io.BytesIO(payload)).resources[0].infos}
 
 
-def test_search_lists_the_nearest_first_with_the_warning(ngts_archive):
+def test_search_lists_the_nearest_first(ngts_archive):
     ngts_archive["stars"] = source_table(source(OTHER, 83.0108543, -36.2239253, 15.3007), source())
     table = search()
     assert list(table["object_name"]) == [STAR, OTHER]
     assert table["distance_arcsec"][1] == pytest.approx(21.6, abs=0.1)
     assert list(table["n_points"]) == [5, 5]
-    assert all("do not fit their star" in note for note in table["provider_note"])
+    assert not any("WARNING" in note for note in table["provider_note"])
     adql, maxrec = ngts_archive["queries"][0]
     assert "CIRCLE('', 83.01206329, -36.22984711, 0.00833333)" in adql
     assert maxrec == 1_000_000
+
+
+def test_only_stars_of_affected_fields_have_a_warning(ngts_archive):
+    assert len(config.AFFECTED_FIELDS) == 28
+    ngts_archive["stars"] = source_table(source(n_points=208706), source(OTHER, dec=-36.2301, n_points=154754))
+    affected, good = search()["provider_note"]
+    assert affected.startswith("WARNING") and "NG0532-3633" in affected
+    assert "WARNING" not in good and "15 arcsec" in good
 
 
 def test_nothing_found_and_name_alone_are_empty(ngts_archive):
@@ -109,16 +123,49 @@ def test_fitting_light_curve_says_so(ngts_archive):
     assert text.startswith(f"Light curve of {STAR}")
 
 
-def test_light_curve_of_another_star_is_issued_with_a_warning(ngts_archive, caplog):
+def check_of(payload):
+    return " ".join(infos(payload)["assignment_check"].split())
+
+
+def test_wrong_light_curve_is_issued_with_a_warning_and_the_star_that_fits(ngts_archive, caplog, monkeypatch):
+    monkeypatch.setattr(config, "MIN_GOOD_POINTS", 2)
     ngts_archive["stars"] = source_table(source(counts=(0, 153, 230, 94)))
+    ngts_archive["same_counts"] = source_table(source(OTHER, flux=610.0), source("NGTSJ053300.0-360000", flux=90.0))
     payload = fetch()
-    check = " ".join(infos(payload)["assignment_check"].split())
-    assert check.startswith(f"WARNING: this light curve does not fit {STAR}")
+    check = check_of(payload)
+    assert check.startswith(f"WARNING: WRONG LIGHT CURVE. ESO gives it under the name {STAR}")
     assert "(0, 1, 1, 1) in the light curve, (0, 153, 230, 94) in the star list" in check
-    assert "609" in check or "614.7" in check
-    assert str(parse(io.BytesIO(payload)).get_first_table().description).startswith("WARNING")
+    assert "614.7 adu/s (median) in the light curve, 218.5 adu/s (mean) in the star list" in check
+    assert f"SUGGESTION: it fits {OTHER}" in check and "2 star(s) of the field" in check
+    document = parse(io.BytesIO(payload)).get_first_table()
+    assert str(document.description).startswith("WARNING: WRONG LIGHT CURVE")
+    assert {param.name: param.value for param in document.params}["object_name"] == STAR
     assert len(VOLightCurve(io.BytesIO(payload)).table) == 5
-    assert "does not fit" in caplog.text
+    assert "WRONG LIGHT CURVE" in caplog.text
+    assert ngts_archive["queries"][-1][0].endswith(
+        "WHERE npts_total = 5 AND flag_cnt_0 = 0 AND flag_cnt_2 = 1 AND flag_cnt_3 = 1 AND flag_cnt_4 = 1"
+    )
+
+
+@pytest.mark.parametrize("same_counts, text", [
+    (source_table(), "No star of the field"),
+    (source_table(source(OTHER, flux=610.0), source("NGTSJ053300.0-360000", flux=620.0)), "the flux fits 2 of them"),
+    (source_table(source(OTHER, flux=90.0)), "the flux fits 0 of them"),
+    (ValueError("service failed"), "the query failed"),
+])
+def test_no_star_is_suggested_without_a_single_fit(ngts_archive, monkeypatch, same_counts, text):
+    monkeypatch.setattr(config, "MIN_GOOD_POINTS", 2)
+    ngts_archive["stars"] = source_table(source(counts=(0, 153, 230, 94)))
+    ngts_archive["same_counts"] = same_counts
+    check = check_of(fetch())
+    assert "WRONG LIGHT CURVE" in check and text in check and "SUGGESTION" not in check
+
+
+def test_equal_flags_with_another_flux_are_a_warning(ngts_archive, monkeypatch):
+    monkeypatch.setattr(config, "MIN_GOOD_POINTS", 2)
+    assert check_of(fetch()).startswith("WARNING: this can be a wrong light curve. The flags fit")
+    ngts_archive["stars"] = source_table(source(flux=610.0))
+    assert check_of(fetch()).startswith("OK")
 
 
 def test_time_filter_and_no_zero_point(ngts_archive):
@@ -129,6 +176,15 @@ def test_time_filter_and_no_zero_point(ngts_archive):
     assert photdm.photcal.zp_flux is None and photdm.photcal.zp_mag is None
     assert lightcurve.error_link("flux").column == "flux_err"
     assert str(lightcurve.table["flux"].unit) == "adu / s"
+
+
+def test_catalogue_magnitude_is_a_parameter(ngts_archive):
+    payload = fetch()
+    params = {param.name: param for param in parse(io.BytesIO(payload)).get_first_table().params}
+    assert params["ngts_mag"].value == pytest.approx(14.5957) and str(params["ngts_mag"].unit) == "mag"
+    assert "not a zero point" in params["ngts_mag"].description
+    ngts_archive["stars"] = source_table(source(mag=np.nan))
+    assert "ngts_mag" not in {param.name for param in parse(io.BytesIO(fetch())).get_first_table().params}
 
 
 def test_document_explains_itself(ngts_archive):

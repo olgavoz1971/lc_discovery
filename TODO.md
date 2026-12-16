@@ -211,7 +211,9 @@ Open:
 
 - **Some light curves have the name of another star** (section 4 there). The
   mistake is in the original file `FLUX_NG0532-3633H.fits`, not in ESO's query
-  service. Report it to ESO, and change the warnings and the page after the answer.
+  service. Reported to ESO (`support@eso.org`) by 2026-12-16. After the answer:
+  change the warnings and the page, and decide about "the real light curve of a
+  star" (described at the end of section 4, not implemented).
 
 **Postponed: Hipparcos** (`hipparcos.py`)
 

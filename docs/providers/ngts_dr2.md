@@ -36,7 +36,7 @@ WHERE CONTAINS(POINT('', ra_ngts, dec_ngts), CIRCLE('', <ra>, <dec>, <radius>)) 
 - `n_points` is `npts_total`, the number of rows of the light curve, also the empty ones.
 - `mag` is `ngts_mag`, the catalogue magnitude. It is not a mean of the light curve.
 - There are no dates in the star list, so `t_min` and `t_max` are empty.
-- Every row has a note about section 4.
+- A star in one of the 28 fields of section 4 has a warning in its note.
 
 `lc_key` payload: `source_id`, for example `NGTSJ053325.2-075634`.
 
@@ -78,7 +78,8 @@ One row is the photometry of one 10 s exposure, every 13 s. All rows are kept, s
 
 - INFO elements: `assignment_check` (section 4), `data_warnings`, `citation`, `acknowledgement` (the
   texts the release description asks for).
-- Table parameters: `object_name`, `ra`, `dec`. There is no period or epoch.
+- Table parameters: `object_name`, `ra`, `dec` and `ngts_mag`, the catalogue magnitude of the star. The
+  magnitude is not calculated from the light curve and is not a zero point. There is no period or epoch.
 
 ### Time
 
@@ -183,14 +184,57 @@ The 28 fields, with the number of missing stars:
   tested, one of them had no usable flux, and in 11 fields other stars have the same flag counts as the
   southernmost one.
 
-**What the plugin does.** It counts the flagged points of every light curve and compares them with the
-star list. The result is in the INFO `assignment_check`:
+**The times belong to the star that fits.** The HJD is calculated for the position of each star. For the
+290 light curves of the checked file with a match, four exposures were compared with the correction
+calculated from the positions of the stars. With the stars that fit, 0.28 to 0.29 s remain, which is the
+rounding to whole seconds. With the stars in the names, 0.61 to 5.5 s remain. This also confirms the
+matches without flux and flags.
 
-- `OK: ...` when the four counts are equal;
-- `WARNING: ...` when they are not. The table description then begins with the same warning, and the log
-  gets it.
+**What the plugin does.**
 
-The light curve is issued in both cases. Nothing is corrected, and no other star is suggested.
+- **Search:** the note of a star in one of the 28 fields begins with a warning. The field is recognised
+  by `npts_total`, which is different in all 72 fields (`AFFECTED_FIELDS` in `config.py`).
+- **Download:** the plugin counts the flagged points and takes the median flux of the good points. It
+  compares both with the star list and writes the result into the INFO `assignment_check`:
+
+| Flag counts | Flux within 10 percent | `assignment_check` |
+| --- | --- | --- |
+| equal | yes, or not comparable | `OK: ...` |
+| equal | no | `WARNING: this can be a wrong light curve ...` |
+| different | any | `WARNING: WRONG LIGHT CURVE ...` |
+
+- The flux is compared only when the light curve has at least 1000 good points.
+- A warning also stands at the start of the table description, and the log gets it.
+- **Star that fits:** for a wrong light curve the plugin looks in the same field for stars with the same
+  four flag counts. If the flux fits exactly one of them, the warning names it (`SUGGESTION: ...`).
+  Otherwise it gives the numbers and names none: stars with few flagged points can be equal by chance.
+
+It only suggests. The light curve is issued in all cases, and `object_name`, `ra`, `dec` and `ngts_mag`
+are those of the requested star.
+
+### Not implemented: the real light curve of a star
+
+The plugin tells whose light curve a file really is. It does not answer the opposite question: under
+which name is the light curve of my star? This is how it could be done:
+
+1. Take the catalogue file of the field (`SOURCE_CATALOGUE_<field>.fits`, about 3 MB). Its row order is
+   fixed; the TAP service has no column for it.
+2. Find the row of the star. Its light curve should have a name from a **later** row: in the checked file
+   14 to 46 rows later.
+3. Read the flag counts of the light curve in a later row, not more rows away than stars are missing in the
+   field:
+   `SELECT flag, count(*) FROM safcat.NGTS_LC_V2 WHERE source_id = '<name>' GROUP BY flag`.
+   The star that fits it gives the shift at that place.
+4. The shift only grows along the file, so each answer narrows the rows where the light curve can be.
+   Continue until the flag counts and the flux are those of the star.
+
+Open points:
+
+- The steady shift was measured in one file of one field only.
+- The light curves of some stars at the end of the list may not be published at all: there seem to be
+  more light curves than names.
+- Stars with few flagged points need the flux, and sometimes the times, as a further check.
+- If ESO corrects the data, this is not needed. So the decision waits for the answer from ESO.
 
 ## 5. Calibration
 

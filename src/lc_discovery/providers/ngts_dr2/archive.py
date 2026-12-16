@@ -125,6 +125,28 @@ def search_position(
     return sorted(zip(stars, distances.tolist(), strict=True), key=lambda item: item[1])
 
 
+def find_stars_with_counts(n_points: int, flag_counts: tuple[int, ...]) -> list[NgtsStar]:
+    """Finds the stars of one field whose light curves have the given numbers of flagged points.
+
+    Args:
+        n_points (int): Number of rows of the light curve; it is different in every field.
+        flag_counts (tuple[int, ...]): Points with each bit of ``config.COUNTED_FLAG_BITS``.
+
+    Returns:
+        list[NgtsStar]: Stars of the star list, possibly none or several.
+    """
+    counts = " AND ".join(
+        f"{name} = {int(count)}" for name, count in zip(_COUNT_COLUMNS, flag_counts, strict=True)
+    )
+    return _stars(
+        _query(
+            f"SELECT {', '.join(_SOURCE_COLUMNS)} FROM {config.SOURCE_TABLE} "
+            f"WHERE npts_total = {int(n_points)} AND {counts}",
+            _SOURCE_COLUMNS,
+        )
+    )
+
+
 def fetch_star(source_id: str) -> tuple[NgtsStar, Table]:
     """Downloads a light curve and the catalogue row of its star.
 

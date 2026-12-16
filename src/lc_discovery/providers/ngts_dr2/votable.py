@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import logging
+from dataclasses import dataclass
 
 import numpy as np
 from astropy import units as u
@@ -22,11 +23,14 @@ from lc_discovery.providers.ngts_dr2.archive import NgtsStar
 
 logger = logging.getLogger(__name__)
 
-ROW_NOTE = (
-    "WARNING: some NGTS light curves do not fit their star in the star list of the same release. "
-    "The downloaded file says whether this one does (INFO assignment_check). The aperture has a radius "
-    "of 15 arcsec, so close neighbours add their light."
+_APERTURE_NOTE = "The aperture has a radius of 15 arcsec, so close neighbours add their light."
+_AFFECTED_NOTE = (
+    "WARNING: this star is in the field {field}, where light curves have the names of other stars. "
+    "The light curve can be wrong. It is checked when it is downloaded (INFO assignment_check in the "
+    "file). "
 )
+
+
 DATA_WARNINGS = (
     "Please check the data before use. "
     "(1) Star: in 28 of the 72 NGTS fields some light curves do not fit the star list of the same "
@@ -42,6 +46,12 @@ DATA_WARNINGS = (
     "(4) flag is not 0 for suspicious points, see its description. "
     "(5) The aperture has a radius of 15 arcsec, so close neighbours add their light."
 )
+
+
+def _row_note(star: NgtsStar) -> str:
+    """Writes the note of a search row, with a warning in the affected fields."""
+    field = config.AFFECTED_FIELDS.get(star.n_points)
+    return ("" if field is None else _AFFECTED_NOTE.format(field=field)) + _APERTURE_NOTE
 
 
 def catalog_from_stars(stars: list[tuple[NgtsStar, float]]) -> Table:
@@ -66,7 +76,7 @@ def catalog_from_stars(stars: list[tuple[NgtsStar, float]]) -> Table:
             "lc_key": encode_lc_key(config.PROVIDER_ID, {"source_id": star.source_id}),
             "n_points": star.n_points,
             "survey": config.SURVEY,
-            "provider_note": ROW_NOTE,
+            "provider_note": _row_note(star),
             **({} if star.mag is None else {"mag": star.mag}),
         }
         for star, distance in stars
@@ -74,36 +84,106 @@ def catalog_from_stars(stars: list[tuple[NgtsStar, float]]) -> Table:
     return validate_catalog_table(Table(rows))
 
 
-def assignment_check(star: NgtsStar, rows: Table) -> tuple[bool, str]:
+@dataclass(frozen=True)
+class CurveSummary:
+    """Numbers of a light curve that the star list has too.
+
+    Attributes:
+        flag_counts (tuple[int, ...]): Points with each bit of ``config.COUNTED_FLAG_BITS``.
+        flux (float or None): Median flux of the good points; None when there are fewer than
+            ``config.MIN_GOOD_POINTS``.
+    """
+
+    flag_counts: tuple[int, ...]
+    flux: float | None
+
+    def flux_fits(self, star: NgtsStar) -> bool | None:
+        """Compares the flux with the mean flux of a star.
+
+        Args:
+            star (NgtsStar): Row of the star list.
+
+        Returns:
+            bool or None: Whether they agree; None when they cannot be compared.
+        """
+        if self.flux is None or star.flux_mean is None or star.flux_mean <= 0:
+            return None
+        return abs(self.flux / star.flux_mean - 1) <= config.FLUX_TOLERANCE
+
+
+def summarise(rows: Table) -> CurveSummary:
+    """Counts the flags of a light curve and finds its median flux.
+
+    Args:
+        rows (astropy.table.Table): Light curve from ``archive.fetch_star``.
+
+    Returns:
+        CurveSummary: The numbers.
+    """
+    flag = np.ma.filled(np.ma.asarray(rows["flag"]), 0).astype(np.int64)
+    flux = np.ma.filled(np.ma.asarray(rows["sysflux"], dtype=float), np.nan)
+    good = flux[(flag == 0) & (flux != 0) & np.isfinite(flux)]
+    return CurveSummary(
+        tuple(int(np.count_nonzero(flag >> bit & 1)) for bit in config.COUNTED_FLAG_BITS),
+        float(np.median(good)) if len(good) >= config.MIN_GOOD_POINTS else None,
+    )
+
+
+def _suggestion(curve: CurveSummary, same_counts: list[NgtsStar] | None) -> str:
+    """Says which star of the field fits a wrong light curve."""
+    if same_counts is None:
+        return "The star that fits could not be searched for, because the query failed."
+    if not same_counts:
+        return "No star of the field in the star list has these numbers of flagged points."
+    fitting = [star for star in same_counts if curve.flux_fits(star)]
+    found = f"{len(same_counts)} star(s) of the field have these numbers of flagged points"
+    if len(fitting) != 1:
+        return f"{found}, and the flux fits {len(fitting)} of them, so no star is suggested."
+    star = fitting[0]
+    return (
+        f"SUGGESTION: it fits {star.source_id} (RA {star.ra_deg:.5f}, Dec {star.dec_deg:.5f}, mean "
+        f"flux {star.flux_mean:.1f} adu/s). {found}, and the flux fits only this one. This is a "
+        "suggestion of lc_discovery, not of ESO; the name and the position in this file are unchanged."
+    )
+
+
+def assignment_check(
+    star: NgtsStar, curve: CurveSummary, same_counts: list[NgtsStar] | None = None
+) -> tuple[bool, str]:
     """Compares a light curve with the row of its star in ESO's star list.
 
-    The numbers of flagged points are compared, because both tables count the same flags. The
-    mean flux is only quoted.
+    Both tables count the same flags, so other numbers mean a light curve of another star. The
+    flux is the second check: few flagged points can be equal by chance.
 
     Args:
         star (NgtsStar): Row of the star list.
-        rows (astropy.table.Table): Light curve from ``archive.fetch_star``.
+        curve (CurveSummary): Numbers of the light curve.
+        same_counts (list[NgtsStar], optional): Stars with the flag counts of the light curve;
+            None when they are not known. Used only when the light curve is wrong.
 
     Returns:
         tuple[bool, str]: Whether they agree, and a text for the file.
     """
-    flag = np.ma.filled(np.ma.asarray(rows["flag"]), 0).astype(np.int64)
-    flux = np.ma.filled(np.ma.asarray(rows["sysflux"], dtype=float), np.nan)
-    counts = tuple(int(np.count_nonzero(flag >> bit & 1)) for bit in config.COUNTED_FLAG_BITS)
-    good = flux[(flag == 0) & (flux != 0) & np.isfinite(flux)]
-    found = f"{good.mean():.1f}" if len(good) else "none"
-    listed = "none" if star.flux_mean is None else f"{star.flux_mean:.1f}"
+    found = "too few good points" if curve.flux is None else f"{curve.flux:.1f} adu/s (median)"
+    listed = "none" if star.flux_mean is None else f"{star.flux_mean:.1f} adu/s (mean)"
     numbers = (
-        f"Points with flag bits {', '.join(map(str, config.COUNTED_FLAG_BITS))}: {counts} in the "
-        f"light curve, {star.flag_counts} in the star list. Mean flux: {found} adu/s in the "
-        f"light curve, {listed} adu/s in the star list."
+        f"Points with flag bits {', '.join(map(str, config.COUNTED_FLAG_BITS))}: "
+        f"{curve.flag_counts} in the light curve, {star.flag_counts} in the star list. Flux: {found} "
+        f"in the light curve, {listed} in the star list."
     )
-    if counts == star.flag_counts:
-        return True, f"OK: the light curve fits the star list of the same release. {numbers}"
-    return False, (
-        f"WARNING: this light curve does not fit {star.source_id} in the star list of the same "
-        f"release. It may belong to another star. {numbers}"
-    )
+    if curve.flag_counts != star.flag_counts:
+        return False, (
+            f"WARNING: WRONG LIGHT CURVE. ESO gives it under the name {star.source_id}, but it is "
+            f"not the light curve of this star in the star list of the same release. {numbers} "
+            f"{_suggestion(curve, same_counts)}"
+        )
+    if curve.flux_fits(star) is False:
+        return False, (
+            f"WARNING: this can be a wrong light curve. The flags fit {star.source_id} in the star "
+            f"list of the same release, but the flux differs by more than {config.FLUX_TOLERANCE:.0%}. "
+            f"{numbers}"
+        )
+    return True, f"OK: the light curve fits the star list of the same release. {numbers}"
 
 
 def _calibration() -> PhotDM:
@@ -127,17 +207,31 @@ def _calibration() -> PhotDM:
     )
 
 
-def issue_votable(star: NgtsStar, rows: Table) -> bytes:
+def _magnitude_param(star: NgtsStar) -> list[dict]:
+    """Writes the catalogue magnitude of the star as a table parameter, if there is one."""
+    if star.mag is None:
+        return []
+    return [
+        {"name": "ngts_mag", "value": star.mag, "datatype": "double", "unit": "mag",
+         "ucd": "phot.mag;em.opt.I;stat.mean",  # as in ESO's star list
+         "description": "Magnitude of the star object_name in ESO's star list (NGTS_MAG: \"NGTS "
+                        "magnitude derived from cross-match with APASS I band\"). It is not "
+                        "calculated from this light curve and is not a zero point of flux."}
+    ]
+
+
+def issue_votable(star: NgtsStar, rows: Table, agrees: bool, check: str) -> bytes:
     """Writes the light curve as a VOTable.
 
     Args:
         star (NgtsStar): Row of the star list.
         rows (astropy.table.Table): Light curve from ``archive.fetch_star``.
+        agrees (bool): Whether the light curve fits the star list.
+        check (str): Text of ``assignment_check``.
 
     Returns:
         bytes: VOTable document.
     """
-    agrees, check = assignment_check(star, rows)
     if not agrees:
         logger.warning("%s %s", config.DISPLAY_NAME, check)
     table = Table()
@@ -189,6 +283,7 @@ def issue_votable(star: NgtsStar, rows: Table) -> bytes:
              "ucd": "pos.eq.ra;meta.main", "description": "Right ascension in ESO's star list."},
             {"name": "dec", "value": star.dec_deg, "datatype": "double", "unit": "deg",
              "ucd": "pos.eq.dec;meta.main", "description": "Declination in ESO's star list."},
+            *_magnitude_param(star),
         ],
         table_description=(
             f"{'' if agrees else check + ' '}"
