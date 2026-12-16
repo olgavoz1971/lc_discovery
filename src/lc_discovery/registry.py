@@ -15,6 +15,7 @@ from lc_discovery.providers.kepler_k2 import KeplerK2Provider
 from lc_discovery.providers.ogle_ocvs import OgleOcvsProvider
 from lc_discovery.providers.panstarrs1_dr2 import Panstarrs1Dr2Provider
 from lc_discovery.providers.personal_ts import PersonalTsProvider
+from lc_discovery.providers.superwasp_dr1 import SuperWaspDr1Provider
 from lc_discovery.providers.tess import TessProvider
 from lc_discovery.providers.upjs_ts import UpjsTsProvider
 from lc_discovery.providers.ztf import ZtfDr24Provider
@@ -31,6 +32,7 @@ PROVIDERS: dict[str, MissionLightcurveProvider] = {
     KeplerK2Provider.mission_id: KeplerK2Provider(),
     OgleOcvsProvider.mission_id: OgleOcvsProvider(),
     PersonalTsProvider.mission_id: PersonalTsProvider(),
+    SuperWaspDr1Provider.mission_id: SuperWaspDr1Provider(),
     TessProvider.mission_id: TessProvider(),
     UpjsTsProvider.mission_id: UpjsTsProvider(),
     ZtfDr24Provider.mission_id: ZtfDr24Provider(),

@@ -2,6 +2,268 @@
 
 Open tickets for lc_discovery. Newest first.
 
+## Ideas from lcserver: improve and extend lc_discovery (opened 2026-12-15)
+
+Source: `https://github.com/karpov-sv/lcserver`, read at commit `cf67ead`
+(MIT licence: copied code needs its copyright notice). File names below are
+in its `lcserver/processing/`. lcserver shares no code with lc_discovery.
+
+The ASAS-SN move to Sky Patrol V3 (ticket below, done) came from the same
+reading.
+
+Way of working: one step at a time, discussed and decided before it is
+implemented.
+
+### New plugins
+
+Decided on 2026-12-15: SuperWASP first, then ASAS-3 and NGTS. Hipparcos is
+postponed.
+
+The facts below were checked on 2026-12-15 with WASP-18 (HIP 7562, RA
+24.354311, Dec -45.677887), unless another source is named.
+
+**1. SuperWASP** (`wasp.py`)
+
+- Archive: `https://wasp.cerit-sc.cz/`. No account was needed.
+- Search: `/search?ra=&dec=&radius=&radiusUnit=sec&ptsmin=&limit=`. The answer
+  is an HTML table: name, number of points, dates, position, magnitude,
+  distance in degrees.
+- Light curve: `/csv?object=` (`HJD`, `camera`, `magnitude`,
+  `magnitude error`) or `/download?object=` (FITS).
+- The FITS file holds more: `TMID`, `FLUX2`, `FLUX2_ERR`, `TAMFLUX2`,
+  `TAMFLUX2_ERR`, `IMAGEID`, `CCDX`, `CCDY`, `FLAG`. Fluxes are in micro Vega.
+- `1SWASP J013725.03-454040.3`, 8193 points: the CSV magnitude equals
+  15 - 2.5 log10(`TAMFLUX2`) to the CSV's rounding (5e-5 mag), and the CSV HJD
+  equals `TMID`/86400 + 2453005.5. Both formulas are in Butters et al. 2010
+  (`https://arxiv.org/html/1009.5306v1`).
+- Filter: the paper says "In 2004 the light was unfiltered", and a 400-700 nm
+  filter from 2006 onwards. SVO has `WASP/SuperWASP.SW` (Vega, 3544.07 Jy).
+  It does not describe the 2004 data.
+- lcserver labels the band V. We should not.
+
+- Star with 2004 data: `1SWASP J183431.62+353941.4`, 6640 points, 4272 of them
+  from 2004 (3 May to 29 September), the rest from 2006 to 2008. The year of
+  the observation is enough to separate them. `IMAGEID` starts with the camera
+  number (101, 102, 104, 105 in 2004; 142, 145, 147, 148 later).
+- `FLAG` 32 means that the TAMUZ correction was made (Butters et al. 2010). In
+  that star 31 rows have `FLAG` 0.
+
+Decisions (2026-12-15):
+
+- Read the FITS file, not the CSV.
+- Issue `TAMFLUX2` (corrected for differences between cameras and years) as the
+  main series, and keep `FLUX2` in extra columns.
+- Issue the unfiltered 2004 data as a separate series, without a filter
+  identifier. The rest gets `WASP/SuperWASP.SW`.
+- Time is HJD in UTC, described as our own result (see the facts below).
+- Issue the archive's values unchanged, also the negative errors and the fluxes
+  with the wrong sign. Warn about them in the plugin description, in the table
+  and in the columns, and issue all the columns a user needs to check and
+  correct them.
+- Add `mag` and `mag_err`, calculated by volightcurve from 15 mag = 1 micro
+  Vega. The 2004 series has the same relation, without a filter identifier and
+  without a zero point in Jy.
+
+- Keep the rows with `FLAG` 0. `TAMFLUX2` is a copy of `FLUX2` there; say so in
+  the description of the flag column.
+- List every object in the radius. When the dates lie on both sides of 1 January
+  2005, list both series without point counts. An empty series gives a clear
+  message at download.
+
+- Keep the flux when it is zero or negative, and leave the magnitude empty.
+- Extra columns: `FLUX2`, `FLUX2_ERR`, camera (from `IMAGEID`), `IMAGEID` (as
+  `exposure_id`), `CCDX`, `CCDY`, `FLAG`.
+
+Facts for step 3 (checked 2026-12-15):
+
+- **Time scale: UTC.** `IMAGEID` is the camera and the UTC start of the
+  exposure. The heliocentric correction (astropy) was subtracted from `TMID`
+  for five stars, about 300 points each. The rest is 14.0 s after the start
+  (5-95%: 13.1 to 14.9), the same in each year: the middle of a 30 s exposure.
+  In TT it would be about 79 s. This is our result; the archive does not state
+  it.
+- **Negative errors.** `TAMFLUX2_ERR` is negative in most rows where `FLUX2` is
+  negative; `FLUX2_ERR` stays positive. Example: `1SWASP J164033.88+400852.9`
+  (17.3 mag), 1620 of 9550 rows.
+- **Wrong sign.** In `1SWASP J183449.98+354346.6`, 45 rows have a negative
+  `FLUX2` and a positive `TAMFLUX2`, always -1.4639 times `FLUX2`. `FLAG` is 0
+  there, although the paper says that the two values are then equal. They look
+  like normal points of the star but are not.
+- Two cameras can take the same moment, so equal times are normal.
+
+Limits of the archive: at most 50 objects for each search, radius up to 4
+degrees. Its errors come with HTTP 200, and it refuses numbers like `5e-05`.
+
+Steps:
+
+1. **Search.** Done 2026-12-15: `providers/superwasp_dr1/` (`config.py`,
+   `client.py`, `search.py`, `catalog.py`), `tests/test_superwasp_search.py`.
+2. **Download.** Done 2026-12-15: `lightcurve.py`,
+   `tests/test_superwasp_lightcurve.py`. Values are kept as the archive gives
+   them. Points from 2005 stop the download with an error, because the paper
+   does not say whether there was a filter then. None were found in 12 stars
+   (114 493 points). The archive answers HTTP 500 for an unknown name.
+3. **Issue the VOTable;** provider class and registration. Done 2026-12-15:
+   `votable.py`, `provider.py`, `tests/test_superwasp_votable.py`. Five real
+   light curves (three stars) agree with the archive's CSV to its rounding,
+   except that `mag_err` has no minus sign.
+4. **Documentation.** Done 2026-12-16: `docs/providers/superwasp_dr1.md`, with
+   links in `README.md` and `docs/mission_lightcurve_providers.md`.
+5. **Live check** in the application.
+
+**2. ASAS-3** (`asas3.py`)
+
+- Archive: `https://www.astrouw.edu.pl/asas/`. V band, south of +28 degrees,
+  from 2000 to 2009 according to lcserver.
+- Search: POST to `/cgi-asas/asas_cat_input`, sexagesimal position, HTML
+  answer. Light curve: `/cgi-asas/asas_cgi_get_data?<designation>,asas3`, text.
+- The server ends the light curve without closing it properly (curl exit code
+  18). The `#ndata=` lines say how many rows to expect.
+- Five apertures. The columns are in the order `MAG_3 MAG_0 MAG_1 MAG_2 MAG_4`,
+  and the errors likewise. Read the order from the header. lcserver does not:
+  see the next ticket.
+- One star has several datasets (observed fields), whose mean magnitudes may
+  differ slightly. Grades A to D; 29.999 means not measured.
+- The errors are "frame errors describing average photometric quality of the
+  frame", not errors of the star's own measurement.
+- Calibration: "transformed into the standard 'I' and 'V' system using Landolt
+  and Hipparcos" (`https://www.astrouw.edu.pl/asas/?page=catalogues`).
+- Open: zero point in Jy (SVO has no ASAS filter); time scale of the HJD
+  (not stated); which apertures to issue.
+
+**3. NGTS** (`ngts.py`)
+
+- Next Generation Transit Survey: twelve 20 cm telescopes at Paranal, one
+  filter from 520 to 890 nm, 13 s cadence, 2015-2018 (from lcserver).
+- Served by ESO's catalogue TAP, `https://archive.eso.org/tap_cat`, tables
+  `safcat.NGTS_SOURCE_CAT_V2` and `safcat.NGTS_LC_V2`. 72 fields, 628 268 rows
+  in the source catalogue, Dec -66 to +10, down to magnitude 16.
+- Columns: `HJD`, `SYSFLUX` and `FLUX_ERR` (adu/s), `FLAG`. A light curve has
+  100 000 to 200 000 measurements.
+- The columns give no zero point for the flux, only one catalogue magnitude for
+  each star (`NGTS_MAG`, from APASS I).
+
+**Postponed: Hipparcos** (`hipparcos.py`)
+
+- It does have light curves: the Hipparcos Epoch Photometry Annex, `Hp` band.
+  lcserver describes it as single transits, 1989-1993.
+- lcserver reads `https://cdsarc.cds.unistra.fr/ftp/I/239/epophot/hep.gz` and
+  its `.idx` file. On 2026-12-15 both gave HTTP 404, and so did the whole
+  `/ftp/` tree there, so this looks like a fault at CDS and not a removed
+  catalogue. The mirrors tried (CfA, IDIA) do not have the file.
+- `public.hipparcos` in the Gaia archive TAP is described as a summary table,
+  not light curves. No TAP table with the epoch data was found in GAVO or
+  ESASky.
+- SVO has `Hipparcos/Hipparcos.Hp` (Vega, 3680.79 Jy).
+- lcserver recovered the meaning of the quality flag (mask 440) by matching
+  counts for 28 stars, not from documentation. Check it in the printed
+  catalogue.
+- To do first: try CDS again.
+
+**Skipped for now:** BGDS, APPLAUSE, DASCH. **Later:** ATLAS (needs an API key
+and has a long queue).
+
+### Found on the way
+
+- volightcurve gives a column without a unit the unit `mag` when its name
+  contains "mag", for example `image_id`. It warns, but the guess is wrong.
+
+### Check the other plugins: does the VOTable explain itself?
+
+Rule added on 2026-12-16 to `docs/adding_a_lightcurve_provider.md`, section 5.2.
+SuperWASP follows it. Read one issued file of every other plugin against the
+list there, and correct what is missing.
+
+### Improvements
+
+1. **astropy VOTable writer** (in volightcurve). The C TABLEDATA writer writes
+   one byte past its buffer when a row's text is exactly a power of two long.
+   Reproduced on astropy 6.1.7 with `PYTHONMALLOC=debug`; 8.0.3 has the same
+   code. We use that writer in
+   `volightcurve/src/volightcurve/votable_writer.py`. lcserver switches to the
+   Python writer (`__init__.py:96`) and measured it as about 10% slower.
+2. **"No data" versus "archive failed"** (`utils.py:711`). Belongs with
+   "Explain empty results" below.
+3. **Cut-off replies** (`utils.py:915`): detect a VOTable that arrived
+   incomplete and ask again.
+4. **Gaia DR4 `phot_ccd_proc_flags`** (`gaia.py:129`): lcserver gives the order
+   as SM, AF1-AF9, BP, RP, with bit 7 meaning "rejected", and cites DR4
+   documentation 25.12.1. Check that section first; our docs call the layout
+   unknown.
+5. **ZTF `clrcoeff`** (`ztf.py`): keep the colour coefficient as a column,
+   without applying it.
+6. **TESS TASOC and CDIPS** (`tess.py`): its notes on their units (ppm flux,
+   magnitudes) may help to calibrate them.
+
+Not for us: conversion to a common g scale with an assumed colour (invented
+calibration), and dropping points by default.
+
+## Photcal groups of the issued VOTables (opened 2026-12-16)
+
+Rule (volightcurve `TODO.md`, "One place for the pairing of columns"): a photcal
+group holds at most one flux with its error and one magnitude with its error.
+What an archive sends, it sends; what we issue follows the rule.
+
+**Checked on 2026-12-16: no plugin breaks it.** Checked were the light curves
+issued in the test suite, the saved Gaia DR4 files, and live ones from
+`ogle_ocvs` and `personal_ts`. `kepler_k2` was checked in the code only. The genuine
+Gaia DR4 CCD file breaks the rule (`af_*` and `sm_*` share one group), but the
+one we issue has a group for `flux` with `flux_error` and one for `mag`.
+
+Open:
+
+1. **A general test:** check the groups of every issued light curve, so that a
+   new plugin cannot break the rule. Best with `calibration_problems()`, after
+   volightcurve has that check.
+2. **Gaia DR4 `mag` has no error.** It is in its own group, because its zero
+   point differs from that of `flux`, so the error cannot be found or calculated
+   from the group. Possible: issue `mag_error`, calculated by volightcurve from
+   `flux_over_error`, which needs no zero point. To discuss.
+3. **`shared/gaia_epoch_mag_error.py` calculates magnitude errors itself.** The
+   decision is that all conversions are in volightcurve only, and it has
+   `snr_to_mag_err`. Replace.
+4. **Wrong text in `docs/mission_lightcurve_providers.md`, section 8:** it
+   describes `share_photcal_with_unlinked_errors`, which no longer exists in the
+   package.
+
+## Tell the lcserver author about the ASAS-3 aperture bug (opened 2026-12-15)
+
+The developer will report this, after our own ASAS-3 plugin is implemented.
+
+**Bug.** `lcserver/processing/asas3.py` (commit `cf67ead`), function
+`_parse_lightcurve`, takes the five magnitudes of each row as apertures
+0, 1, 2, 3, 4. The file's own header gives another order, the same for the
+errors:
+
+    #     HJD      MAG_3  MAG_0  MAG_1  MAG_2  MAG_4    MER_3 MER_0 MER_1 MER_2 MER_4 GRADE FRAME
+
+| lcserver's name | What the column holds |
+|---|---|
+| `mag_0` | `MAG_3` |
+| `mag_1` | `MAG_0` |
+| `mag_2` | `MAG_1` |
+| `mag_3` | `MAG_2` |
+| `mag_4` | `MAG_4` (correct) |
+
+**Proof.** Star `013725-4540.7`, dataset 1 (`F0045-48_091`) has one row, so its
+reference magnitudes must match that row:
+
+- Header: `cmag_0`=9.251, `cmag_1`=9.234, `cmag_2`=9.253, `cmag_3`=9.265,
+  `cmag_4`=9.274.
+- Row 2521.77412: 9.266 9.252 9.234 9.253 9.274.
+
+They agree (to 0.001) only in the order 3, 0, 1, 2, 4.
+
+**Effect.** The user gets another aperture than the one chosen. For a faint
+star (fainter than 11 mag) the automatic choice is aperture 0, the smallest,
+but the code returns `MAG_3`, one of the widest. The choice itself also starts
+from the wrong column: it uses the median of `mag_2`, which is `MAG_1`.
+
+**Fix.** Read the column order from the `# HJD ...` header line.
+
+To see the file: POST `desig=013725-4540.7` to
+`https://www.astrouw.edu.pl/cgi-asas/asas_cgi_get_data?013725-4540.7,asas3`.
+
 ## ASAS-SN: move the plugin to Sky Patrol V3 (opened and done 2026-12-15)
 
 Why: the `asassn` plugin stopped working. It used the Sky Patrol V2 client
@@ -94,30 +356,6 @@ has it as transient 9100.
 
 A working V3 reader to compare with: `lcserver/processing/asas.py` in
 `https://github.com/karpov-sv/lcserver`, commit `ec37484` (MIT licence).
-
-## Gaia DR4 VOTables with a full calibration (postponed 2026-12-14)
-
-The epoch photometry VOTables from the Gaia DR4 archive (DataLink) have an
-incomplete PHOTCAL. Each band's group gives `zeroPointFlux` in Jy, but the
-flux columns are in `'electron'.s**-1`, and there is no zero point in
-magnitudes. So the file alone cannot convert flux to magnitude. Example:
-`lc_1935008974466198016.vot`:
-
-| Group | `filterIdentifier` | `zeroPointFlux` (Jy) | `magnitudeSystem` |
-|---|---|---|---|
-| `phot_sys-G` | `GAIA/GAIA4.G` | 3328.164 | Vega |
-| `phot_sys-Gbp` | `GAIA/GAIA4.Gbp` | 3663.729 | Vega |
-| `phot_sys-Grp` | `GAIA/GAIA4.Grp` | 2620.688 | Vega |
-
-The flux columns `g_flux`, `bp_flux` and `rp_flux` are all in
-`'electron'.s**-1`.
-
-This is the provider's (ESA's) inconsistency. The developer's decision is
-that the Gaia DR4 plugin will issue its own VOTables with a full
-calibration, later. The archive's `mag` columns use the processing zero
-points 25.6237, 25.3313 and 24.7747 (G, BP, RP) with a flux zero point of
-1 e-/s, not the official v3.5 ones. See
-`docs/providers/gaia_dr4_esac/gaia_dr4_photometric_calibration.md`.
 
 ## Gaia DR4 light curves from parquet files (opened 2026-12-13)
 

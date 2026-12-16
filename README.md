@@ -415,6 +415,7 @@ sections stay empty until that provider is reviewed.
 - [OGLE OCVS](docs/providers/ogle_ocvs.md) (`ogle_ocvs`)
 - [Pan-STARRS1 DR2](docs/providers/panstarrs1_dr2.md) (`panstarrs1_dr2`)
 - [Personal collections](docs/providers/personal_ts.md) (`personal_ts`)
+- [SuperWASP](docs/providers/superwasp_dr1.md) (`superwasp_dr1`)
 - [UPJŠ time series](docs/providers/upjs_ts.md) (`upjs_ts`)
 - [ZTF](docs/providers/ztf.md) (`ztf_dr24`)
 - [TESS archive](docs/providers/tess.md) (`tess`)

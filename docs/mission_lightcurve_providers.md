@@ -322,6 +322,17 @@ Package: `src/lc_discovery/providers/asassn/` (`AsassnProvider`, id `asassn`).
 | Fetch | Two requests to V3 (original image, difference image), joined by image: one row per image. Difference + reference flux is calculated. `lc_key`: `star_id` or `transient_id`, and `band` |
 | Cache | None |
 
+### SuperWASP adapter
+
+Package: `src/lc_discovery/providers/superwasp_dr1/` (`SuperWaspDr1Provider`, id `superwasp_dr1`).
+
+| Area | Behaviour |
+|------|-----------|
+| Discovery | Web search of the CERIT-SC archive, by position only; one row for each object, or two when it was observed both in 2004 (no filter) and later; no time filter. See [superwasp_dr1.md](providers/superwasp_dr1.md) |
+| Truncation | At most 50 objects (the archive's limit); entity label "SuperWASP objects" |
+| Fetch | One FITS file for an object; the rows of one series are issued with the archive's values, also the wrong ones. `lc_key`: `object` and `series` |
+| Cache | None |
+
 ---
 
 ## 9. Caching and refresh

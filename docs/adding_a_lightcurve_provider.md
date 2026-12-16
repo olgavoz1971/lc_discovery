@@ -332,6 +332,34 @@ while it is being developed and debugged, and MUST keep that check as a test:
 Example: `test_issued_files_have_usable_calibration_in_a_fresh_process` in
 `tests/test_lc_providers_gaia_dr4_esac.py`.
 
+### 5.2 The VOTable explains itself (MUST)
+
+The user often has only the issued VOTable: the file is saved, sent to a
+colleague, or opened years later, without this documentation. So the file itself
+MUST tell enough to understand the basic meaning of the data:
+
+- **The resource** (`TABLE/DESCRIPTION`): what the survey is, the archive the
+  data come from (with its address), what one row is, which columns are the main
+  ones, and which other light curves of the object are issued separately.
+- **Every column** (`FIELD/DESCRIPTION`): what it is, the archive's own name for
+  it when ours differs, the meaning of flags and codes, and when a cell is empty.
+- **Every calibration** (photcal `GROUP/DESCRIPTION`): where the zero point comes
+  from, and its known limits. Two groups with equal numbers still say what each
+  one is for.
+- **References:** the paper (bibcode or address), and the citation or
+  acknowledgement the archive asks for.
+- **What we added or calculated:** say so, and how. Do not let our own result
+  look like a statement of the archive.
+- **Known problems of the data,** with the condition that finds the rows, and the
+  columns needed to check them. Our own measurements belong here too, marked as
+  ours.
+
+The page under `docs/providers/` can say more, but nothing that a user needs in
+order to use the data correctly may be only there. The texts must not change the
+structure of the file: use descriptions and INFO elements, not new conventions.
+
+Example: `src/lc_discovery/providers/superwasp_dr1/votable.py`.
+
 ---
 
 ## What you do **not** need to change
