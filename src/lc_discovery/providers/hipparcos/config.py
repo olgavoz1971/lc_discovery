@@ -39,3 +39,13 @@ COMBINED_PHOTOMETRY = {
     "*": "The photometry is the combined light of a double system.",
     "-": "The photometry is the combined light of a multiple system.",
 }
+
+# Light curves: the Hipparcos Epoch Photometry Annex, one page for each star.
+LIGHTCURVE_URL = "https://hipparcos-tools.cosmos.esa.int/cgi-bin/HIPcatalogueSearch.pl"
+LIGHTCURVE_TIMEOUT_SECONDS = 60
+
+# Transits with one of these bits are in general not photometrically accepted (Volume 1, Field
+# HH5): "if any of bits 3-5 or 7-8 in Field HT4 were set". For some double stars, transits with
+# bit 4 were accepted too.
+REJECTED_FLAG_BITS = (3, 4, 5, 7, 8)
+DOUBLE_STAR_FLAG_BIT = 4
