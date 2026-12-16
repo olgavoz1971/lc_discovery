@@ -119,17 +119,60 @@ Steps:
   answer. Light curve: `/cgi-asas/asas_cgi_get_data?<designation>,asas3`, text.
 - The server ends the light curve without closing it properly (curl exit code
   18). The `#ndata=` lines say how many rows to expect.
-- Five apertures. The columns are in the order `MAG_3 MAG_0 MAG_1 MAG_2 MAG_4`,
-  and the errors likewise. Read the order from the header. lcserver does not:
-  see the next ticket.
+- Five apertures, 2 to 6 pixels wide. **The column order differs from dataset to
+  dataset, also within one file.** The first column is an aperture chosen by the
+  archive, the others follow in rising order; the errors have the same order.
+  Read it from the `# HJD` header line of each dataset. Found on 2026-12-16 in 139
+  datasets of 29 stars: first is `MAG_4` at 8.2-8.6 mag, `MAG_3` at 9.0-10.4,
+  `MAG_2` at 9.6-11.2, `MAG_1` at 10.7-12.9, `MAG_0` from 11.5 on. The help page
+  gives nearly the same rule: aperture = 12 - V
+  (`https://www.astrouw.edu.pl/asas/explanations.html`). lcserver does not read
+  the header: see the next ticket.
 - One star has several datasets (observed fields), whose mean magnitudes may
   differ slightly. Grades A to D; 29.999 means not measured.
 - The errors are "frame errors describing average photometric quality of the
   frame", not errors of the star's own measurement.
 - Calibration: "transformed into the standard 'I' and 'V' system using Landolt
   and Hipparcos" (`https://www.astrouw.edu.pl/asas/?page=catalogues`).
-- Open: zero point in Jy (SVO has no ASAS filter); time scale of the HJD
-  (not stated); which apertures to issue.
+- Calibration, from the help page: "ASAS v magnitudes are converted to Johnson's V
+  using V=v+const calibration only (no color correction)", and "ASAS never
+  pretended to be on any standard system".
+- A request returns every entry within 25 arcsec of the position, so a file can
+  hold neighbours and double entries with another `desig`.
+- **HJD is UTC at the start of the exposure (our result, 2026-12-16).** 12 fast
+  variable stars were compared with SuperWASP (UTC, middle of the exposure) in
+  2006-2008. ASAS is early by 89 s (formal error 4 s; scatter a little larger);
+  half of the 180 s exposure is 90 s. A plain JD fits clearly worse.
+- **One HJD for the whole frame:** stars 4 to 6 degrees apart have the same HJD on
+  525 to 598 common frames, although their own corrections differ by up to 54 s.
+- Dates found: HJD 2451868.6 to 2455168.9 (20 November 2000 to 3 December 2009).
+- Sky: 512 fields with centres from -88 to +24 degrees, so up to +28.
+- **The errors (`MER_0` to `MER_4`) belong to the frame, not to the star.** Four stars
+  of 9.3 to 13.7 mag have identical errors on all their 597 common frames. Against
+  the real scatter they are about 3 times too large at 9.3 mag, right at 11.9 and
+  about 3 times too small at 13.7 (aperture chosen by the archive).
+
+Decisions (2026-12-16):
+
+- Zero point: `Generic/Johnson.V` of SVO, 3617.5031467419 Jy, Vega. The photcal
+  group says that this is our choice, and quotes the archive on its calibration.
+- Time: the archive's HJD unchanged, `UTC`, `HELIOCENTER`. The column description
+  says: start of the exposure, add 90 s for the middle, measured by us; one HJD
+  for the whole frame.
+- `mag`, `mag_err`: the aperture the archive chose (the first column), its number in
+  `aperture`. Also `mag_0` to `mag_4` with `mag_0_err` to `mag_4_err`. Each pair has
+  its own photcal group.
+- The errors are normal error columns. Columns, table and plugin description warn
+  that they are averages for the frame.
+- One light curve for a star, all fields together; `dataset` is the label column.
+- Keep every row the archive returns within 25 arcsec; the archive's designation is
+  a column, and the description warns about neighbours.
+- 29.999 (not measured) and 99.999 (not explained, looks the same) become empty
+  cells; the file says so. This is an exception to "values unchanged".
+- Keep all grades, with the archive's meaning of A to D.
+
+Steps: (1) search; (2) download; (3) VOTable, provider class, registration;
+(4) documentation; (5) live check in the application.
 
 **3. NGTS** (`ngts.py`)
 
@@ -278,7 +321,7 @@ The developer will report this, after our own ASAS-3 plugin is implemented.
 **Bug.** `lcserver/processing/asas3.py` (commit `cf67ead`), function
 `_parse_lightcurve`, takes the five magnitudes of each row as apertures
 0, 1, 2, 3, 4. The file's own header gives another order, the same for the
-errors:
+errors. The order is not fixed (see ASAS-3 above); in this example:
 
     #     HJD      MAG_3  MAG_0  MAG_1  MAG_2  MAG_4    MER_3 MER_0 MER_1 MER_2 MER_4 GRADE FRAME
 
@@ -299,12 +342,11 @@ reference magnitudes must match that row:
 
 They agree (to 0.001) only in the order 3, 0, 1, 2, 4.
 
-**Effect.** The user gets another aperture than the one chosen. For a faint
-star (fainter than 11 mag) the automatic choice is aperture 0, the smallest,
-but the code returns `MAG_3`, one of the widest. The choice itself also starts
-from the wrong column: it uses the median of `mag_2`, which is `MAG_1`.
+**Effect.** The user can get another aperture than the one chosen, and for one
+star different apertures from different datasets. The table above is for this
+example only. The error is small for single stars and larger for blended ones.
 
-**Fix.** Read the column order from the `# HJD ...` header line.
+**Fix.** Read the column order from the `# HJD ...` header line of each dataset.
 
 To see the file: POST `desig=013725-4540.7` to
 `https://www.astrouw.edu.pl/cgi-asas/asas_cgi_get_data?013725-4540.7,asas3`.
