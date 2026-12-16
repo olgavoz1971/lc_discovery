@@ -117,6 +117,11 @@ Steps:
   from 2000 to 2009 according to lcserver.
 - Search: POST to `/cgi-asas/asas_cat_input`, sexagesimal position, HTML
   answer. Light curve: `/cgi-asas/asas_cgi_get_data?<designation>,asas3`, text.
+- The search covers a square, not a circle; the form's "box" is half its side (three
+  searches on 2026-12-16: 21 to 22% of the stars were outside the circle, a square
+  gives 21.5%). It ignores `nmin`, has no limit of rows, and gives neither
+  coordinates nor dates. Its `Nobs` is not exactly the number of rows of the file:
+  554 against 606 for one field of `140858-4636.7`.
 - The server ends the light curve without closing it properly (curl exit code
   18). The `#ndata=` lines say how many rows to expect.
 - Five apertures, 2 to 6 pixels wide. **The column order differs from dataset to
@@ -170,8 +175,10 @@ Decisions (2026-12-16):
 - 29.999 (not measured) and 99.999 (not explained, looks the same) become empty
   cells; the file says so. This is an exception to "values unchanged".
 - Keep all grades, with the archive's meaning of A to D.
+- The search lists every designation as its own row, also close entries whose light
+  curves overlap; the note of the row explains it.
 
-Steps: (1) search; (2) download; (3) VOTable, provider class, registration;
+Steps: (1) search (done 2026-12-16); (2) download; (3) VOTable, provider class, registration;
 (4) documentation; (5) live check in the application.
 
 **3. NGTS** (`ngts.py`)
