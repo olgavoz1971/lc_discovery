@@ -24,7 +24,7 @@ class NgtsDr2Provider(MissionLightcurveProvider):
         "NGTS (Next Generation Transit Survey), data release 2: twelve 20 cm telescopes at "
         "Paranal, Chile, that look for small transiting planets of bright stars.\n"
         "WARNING: some light curves do not fit their star in the star list of the same release, and "
-        "may belong to another star. In a test on 2026-12-16, 24 of the 72 fields were affected. In "
+        "may belong to another star. In a test on 2026-12-16, 28 of the 72 fields were affected. In "
         "the one original file that was checked, the light curves have the names of other stars. "
         "The plugin compares every light curve with the star list "
         "and writes the result into the file (INFO assignment_check); if they do not fit, the table "

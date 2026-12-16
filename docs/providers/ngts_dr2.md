@@ -151,22 +151,37 @@ catalogue file has 7316 rows.
 The original files of the other fields were not checked.
 
 **All fields.** A field is a square of sky of 2.8 degrees, observed by one telescope; its name gives the
-centre. In each of the 72 fields five random stars of 11 to 15 mag were tested: the median flux of
-6000 points of the light curve against `flux_mean`. In 24 fields at least two of the five differ by
-more than 15 percent:
+centre. Three tests were made for the 72 fields:
 
-`NG0450-3633`, `NG0456-3345`, `NG0458-3056`, `NG0502-3922`, `NG0509-3345`, `NG0511-3056`,
-`NG0518-3633`, `NG0524-3056`, `NG0532-3633`, `NG0537-3056`, `NG0603-3345`, `NG0612-2518`,
-`NG0618-6441`, `NG1416-3056`, `NG1421-3345`, `NG1428-2518`, `NG1431-2807`, `NG1442-3056`,
-`NG1444-2807`, `NG1455-3056`, `NG2004-1028`, `NG2058-0248`, `NG2145-3345`, `NG2158-3345`
+1. **Number of stars:** the column "Sources" in Table 2 of the release description against the number of
+   stars in `safcat.NGTS_SOURCE_CAT_V2`. That table has no field column, so the stars were selected by
+   position and by `npts_total`, which is the same for all stars of a field.
+2. **Centre:** five random stars of 11 to 15 mag within 0.35 degrees of the centre; the median flux of
+   6000 points of the light curve against `flux_mean`. A difference of more than 15 percent counts.
+3. **South:** the flag counts of the southernmost star against the star list. The catalogue file of
+   `NG0532-3633` goes from north to south, so a shift should show there. This was done for the fields
+   where test 2 found nothing; in `NG0504-3633` and `NG1429-3056` with five southern stars.
 
-In the other 48 fields no star with a usable flux differs by more than 15 percent. This is a
-sample, not a proof:
+| Fields | Stars missing from the star list | Centre and south |
+| --- | --- | --- |
+| 28 | 1 to 149 | in every field, some light curves do not fit their star |
+| 44 | 0 | all tested light curves fit |
 
-- only five stars in a field were tested;
-- **all of them are within 0.35 degrees of the centre of the field**, so the outer parts are not checked,
-  neither in the 24 fields nor in the other 48;
-- the limits (15 percent, two stars of five) are our own choice.
+The 28 fields, with the number of missing stars:
+
+`NG0445-3056` (5), `NG0450-3633` (4), `NG0456-3345` (46), `NG0458-3056` (32), `NG0502-3922` (7),
+`NG0504-3633` (24), `NG0509-3345` (30), `NG0511-3056` (28), `NG0518-3633` (33), `NG0524-3056` (36),
+`NG0531-0826` (1), `NG0532-3633` (70), `NG0537-3056` (89), `NG0603-3345` (77), `NG0612-2518` (4),
+`NG0618-6441` (11), `NG1416-3056` (50), `NG1421-3345` (55), `NG1428-2518` (82), `NG1429-3056` (38),
+`NG1431-2807` (37), `NG1442-3056` (149), `NG1444-2807` (63), `NG1455-3056` (129),
+`NG2004-1028` (6), `NG2058-0248` (14), `NG2145-3345` (25), `NG2158-3345` (8)
+
+- In 24 of them at least two of the stars near the centre differ. In `NG0445-3056`, `NG0504-3633`,
+  `NG0531-0826` and `NG1429-3056` the stars near the centre fit, and those in the south do not. **A field
+  can be right in one part and wrong in another.**
+- The other 44 fields are probably right. This is a sample, not a proof: about six stars in a field were
+  tested, one of them had no usable flux, and in 11 fields other stars have the same flag counts as the
+  southernmost one.
 
 **What the plugin does.** It counts the flagged points of every light curve and compares them with the
 star list. The result is in the INFO `assignment_check`:

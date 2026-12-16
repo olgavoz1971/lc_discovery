@@ -29,11 +29,12 @@ ROW_NOTE = (
 )
 DATA_WARNINGS = (
     "Please check the data before use. "
-    "(1) Star: in 24 of the 72 NGTS fields the light curves of at least two out of five tested "
-    "stars do not fit the star list of the same release: the flux differs by more than 15 percent "
-    "(test by lc_discovery, 2026-12-16). In one field an original file of the release was checked: "
-    "its light curves have the names of other stars, and ESO's TAP service repeats them. The other "
-    "fields were not checked in this way. Read the INFO assignment_check of this file. "
+    "(1) Star: in 28 of the 72 NGTS fields some light curves do not fit the star list of the same "
+    "release and probably belong to another star (test of a few stars in each field by "
+    "lc_discovery, 2026-12-16). These are the fields where the star list has fewer stars than "
+    f"Table 2 of the release description ({config.RELEASE_URL}). In one field an original file was "
+    "checked: its light curves have the names of other stars, and ESO's TAP service repeats them. "
+    "Read the INFO assignment_check of this file. "
     "(2) Flux: only relative photometry. ESO gives no zero point, so the flux has no magnitude. "
     '(3) "Erroneous flux measurements produced by the pipeline were either set to \'not a '
     f"number' (NaN) or to zero\" ({config.RELEASE_URL}, section 3.4). NaN is an empty cell here; "
