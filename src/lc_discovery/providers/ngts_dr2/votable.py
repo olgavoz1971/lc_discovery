@@ -1,8 +1,8 @@
 """Catalogue rows and VOTable of the NGTS plugin.
 
-Some light curves in ESO's table do not fit the star list of the same release (found on
-2026-12-16, see docs/providers/ngts_dr2.md, section 4). The cause is not known. Every light curve is compared with the star list,
-and the file says whether the two agree. Nothing is corrected or held back.
+Some light curves of the release have the name of another star (found on 2026-12-16, see
+docs/providers/ngts_dr2.md, section 4). Every light curve is compared with the star list, and the
+file says whether the two agree. Nothing is corrected or held back.
 """
 
 from __future__ import annotations
@@ -31,7 +31,9 @@ DATA_WARNINGS = (
     "Please check the data before use. "
     "(1) Star: in 24 of the 72 NGTS fields the light curves of at least two out of five tested "
     "stars do not fit the star list of the same release: the flux differs by more than 15 percent "
-    "(test by lc_discovery, 2026-12-16). The cause is not known. Read the INFO assignment_check of this file. "
+    "(test by lc_discovery, 2026-12-16). In one field an original file of the release was checked: "
+    "its light curves have the names of other stars, and ESO's TAP service repeats them. The other "
+    "fields were not checked in this way. Read the INFO assignment_check of this file. "
     "(2) Flux: only relative photometry. ESO gives no zero point, so the flux has no magnitude. "
     '(3) "Erroneous flux measurements produced by the pipeline were either set to \'not a '
     f"number' (NaN) or to zero\" ({config.RELEASE_URL}, section 3.4). NaN is an empty cell here; "

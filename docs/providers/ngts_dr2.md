@@ -102,8 +102,8 @@ Half of the exposure is 5 s. The HJD is calculated for each star and given in wh
 
 ## 4. Light curves that do not fit their star
 
-Found on 2026-12-16. **The cause is not known:** the mistake can be in ESO's query service or in the
-files that were delivered to ESO.
+Found on 2026-12-16. **In the one original file that was checked, the light curves have the names of
+other stars.** ESO's TAP service repeats what is in the file.
 
 **Example.** Two stars of the field `NG0532-3633`:
 
@@ -127,6 +127,25 @@ To repeat it:
 SELECT count(*), avg(sysflux) FROM safcat.NGTS_LC_V2
 WHERE source_id = 'NGTSJ053457.9-364956' AND flag = 0 AND sysflux > 0
 ```
+
+**The original file.** `FLUX_NG0532-3633H.fits`
+(<https://dataportal.eso.org/dataPortal/file/ADP.2020-07-02T12:34:05.528>, 2.4 GB) has the light curves
+of 293 stars, 208 706 points each:
+
+- The light curve of `NGTSJ053457.9-364956` is the same as in the TAP service: all fluxes, errors and
+  flags are equal, the times to 5e-10 d.
+- **No light curve has the four flag counts of the star it is named after.** 290 of the 293 have the
+  counts of exactly one other star of the field; the median ratio of the mean flux to `flux_mean` of
+  that star is 1.003. Three fit no star.
+- **The names are shifted, not mixed.** The stars of the field were numbered in the order in which the
+  TAP service returned them. A light curve belongs to a star 14 to 46 places before the star it is
+  named after, and this number only grows along the list.
+
+A likely reason, not proven: some stars were removed from the list of names but not from the list of
+light curves. Table 2 of the release description gives 7386 stars for this field; the star list has
+7316 with 208 706 points there.
+
+The original files of the other fields were not checked.
 
 **All fields.** A field is a square of sky of 2.8 degrees, observed by one telescope; its name gives the
 centre. In each of the 72 fields five random stars of 11 to 15 mag were tested: the median flux of
