@@ -89,7 +89,7 @@ def test_search_by_number_and_the_row(star_list):
     row = table[0]
     assert (row["object_name"], row["filter_name"], row["object_class"]) == ("HIP 11767", "Hp", "periodic variable")
     assert row["mag"] == 2.1077 and row["period"] == 3.97  # no digits of single precision
-    assert decode_lc_key(row["lc_key"])["payload"] == {"hip": 11767}
+    assert decode_lc_key(row["lc_key"])["payload"] == {"hip": 11767, "ra": 37.94614689, "dec": 89.26413805}
     assert np.ma.is_masked(row["n_points"]) or not row["n_points"]
 
 

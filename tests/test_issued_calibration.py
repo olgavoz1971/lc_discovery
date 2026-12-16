@@ -23,6 +23,7 @@ import pandas as pd
 import pytest
 import test_asas3_votable
 import test_asassn_v3_lightcurve
+import test_hipparcos_votable
 import test_lc_providers_aavso_aid
 import test_lc_providers_gaia_dr4_esac
 import test_lc_providers_kepler_k2
@@ -83,6 +84,10 @@ def _gaia_dr3_veb(_request) -> dict[str, bytes]:
 
 def _gaia_dr4_esac(request) -> dict[str, bytes]:
     return test_lc_providers_gaia_dr4_esac._issued_variants(request.getfixturevalue("monkeypatch"))
+
+
+def _hipparcos(request) -> dict[str, bytes]:
+    return {"Hp": test_hipparcos_votable.issue(request.getfixturevalue("monkeypatch"))}
 
 
 def _registry_columns(specs, background, physical: str) -> tuple[dict, dict]:
@@ -238,6 +243,7 @@ CASES = {
     "gaia_dr3_veb": _gaia_dr3_veb,
     "gaia_dr4_esac": _gaia_dr4_esac,
     "kepler_k2": _kepler_k2,
+    "hipparcos": _hipparcos,
     "ngts_dr2": _ngts_dr2,
     "ogle_ocvs": _ogle_ocvs,
     "panstarrs1_dr2": _panstarrs1_dr2,

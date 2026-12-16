@@ -10,6 +10,27 @@ from lc_discovery.providers.hipparcos import config
 from lc_discovery.providers.hipparcos.search import HipStar
 
 
+def read_key_payload(payload: dict) -> tuple[int, tuple[float, float] | None]:
+    """Reads the star from a key.
+
+    Args:
+        payload (dict): Decoded ``lc_key`` payload.
+
+    Returns:
+        tuple[int, tuple[float, float] | None]: HIP number, and the position (J1991.25) when
+        the key has it. The light curve page of the archive has no position.
+
+    Raises:
+        ValueError: The key is incomplete.
+    """
+    try:
+        hip = int(payload["hip"])
+        position = (float(payload["ra"]), float(payload["dec"])) if "ra" in payload else None
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"{config.DISPLAY_NAME}: incomplete light curve key.") from exc
+    return hip, position
+
+
 def _note(star: HipStar) -> str:
     """Writes the note of a row."""
     parts = []
@@ -48,7 +69,9 @@ def catalog_from_stars(stars: list[tuple[HipStar, float]]) -> Table:
             "object_name": f"HIP {star.hip}",
             "filter_name": config.FILTER_NAME,
             "filter_identifier": config.FILTER_IDENTIFIER,
-            "lc_key": encode_lc_key(config.PROVIDER_ID, {"hip": star.hip}),
+            "lc_key": encode_lc_key(
+                config.PROVIDER_ID, {"hip": star.hip, "ra": star.ra_deg, "dec": star.dec_deg}
+            ),
             "mag": star.mag,
             "survey": config.SURVEY,
             "provider_note": _note(star),

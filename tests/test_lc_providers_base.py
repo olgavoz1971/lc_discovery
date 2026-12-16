@@ -47,6 +47,7 @@ def test_registered_provider_search_radius_caps():
         "superwasp_dr1": 1.0,
         "asas3": 1.0,
         "ngts_dr2": 1.0,
+        "hipparcos": 1.0,
         "tess": 10.0 / 60.0,
     }
     for mission_id, max_deg in expected.items():

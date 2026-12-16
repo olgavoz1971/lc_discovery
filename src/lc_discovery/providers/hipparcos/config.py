@@ -4,6 +4,7 @@ from __future__ import annotations
 
 PROVIDER_ID = "hipparcos"
 DISPLAY_NAME = "Hipparcos"
+EXPORT_PROFILE = PROVIDER_ID
 SURVEY = "Hipparcos"
 
 # ESA (1997), The Hipparcos and Tycho Catalogues, SP-1200, Volume 1.
@@ -11,6 +12,9 @@ VOLUME_1_URL = (
     "https://www.cosmos.esa.int/documents/532822/552851/vol1_all.pdf/"
     "99adf6e3-6893-4824-8fc2-8d3c9cbba2b5"
 )
+# For descriptions in the file: the VOTable writer breaks words longer than its lines.
+CATALOGUE_PAGE_URL = "https://www.cosmos.esa.int/web/hipparcos/catalogues"
+SEARCH_PAGE_URL = "https://hipparcos-tools.cosmos.esa.int/HIPcatalogueSearch.html"
 
 # Star list: the main catalogue, in ESA's Gaia archive.
 TAP_URL = "https://gea.esac.esa.int/tap-server/tap"
@@ -18,6 +22,15 @@ STAR_TABLE = "public.hipparcos"
 
 FILTER_NAME = "Hp"
 FILTER_IDENTIFIER = "Hipparcos/Hipparcos.Hp"
+# SVO Filter Profile Service, 2026-12-16.
+FILTER_ZP_FLUX_JY = 3680.7937462485
+FILTER_EFFECTIVE_WAVELENGTH_M = 4901.702943868e-10
+MAG_SYS = "Vega"
+
+# Field HT1: "BJD(TT), (barycentric) Julian Date (TT)-2 440 000.0 (days)". HH11 is the same.
+TIMEORIGIN = 2440000.0
+TIMESCALE = "TT"
+REFPOSITION = "BARYCENTER"
 
 # Positions and proper motions are given for this epoch (Volume 1, Fields H8-9 and H12-13).
 CATALOGUE_EPOCH = 1991.25
