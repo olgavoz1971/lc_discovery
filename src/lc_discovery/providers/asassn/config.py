@@ -33,18 +33,36 @@ V3_QUALITY_BITS = (
 ASASSN_SURVEY = "ASAS-SN"
 
 ASASSN_G_FILTER_IDENTIFIER = "SLOAN/SDSS.g"
-ASASSN_G_EFFECTIVE_WAVELENGTH_M = 467.2e-9
+ASASSN_G_EFFECTIVE_WAVELENGTH_M = 4671.7822137652e-10  # SVO
 ASASSN_G_FILTER_NAME = "ASAS-SN g"
 ASASSN_G_MAG_SYS = "AB"
 
-ASASSN_V_FILTER_IDENTIFIER = "Generic/Johnson.V"
-ASASSN_V_EFFECTIVE_WAVELENGTH_M = 546.8e-9
+# ASAS-SN names only "V", no filter curve (docs/providers/asassn.md, section 4).
+ASASSN_V_FILTER_IDENTIFIER = "Generic/Bessell.V"
+ASASSN_V_EFFECTIVE_WAVELENGTH_M = 5445.4294088648e-10  # SVO
 ASASSN_V_FILTER_NAME = "ASAS-SN V"
 ASASSN_V_MAG_SYS = "Vega"
 
 # Jy for magnitude 0, from the magnitudes and fluxes of V3 (docs/providers/asassn.md, section 4).
 ASASSN_G_ZP_FLUX = 3631.0
 ASASSN_V_ZP_FLUX = 3836.3
+
+_V3_DOCS = "https://asassn-v3.ifa.hawaii.edu/docs/data-stars.html"
+ASASSN_G_CALIBRATION_ORIGIN = (
+    f"The zero point, 3631 Jy, and the AB system are stated by ASAS-SN ({_V3_DOCS}). ASAS-SN calls "
+    "the filter SDSS g (Jayasinghe et al. 2018, arXiv:1803.01001); the filter identifier and the "
+    "wavelength are those of SLOAN/SDSS.g in the SVO Filter Profile Service. Sky Patrol V3 does not "
+    "name its reference stars; V2 used the ATLAS Reference Catalog (Hart et al. 2023, "
+    "arXiv:2304.03791), whose g is in the Pan-STARRS system (Tonry et al. 2018, arXiv:1809.09157)."
+)
+ASASSN_V_CALIBRATION_ORIGIN = (
+    f"The zero point, 3836.3 Jy, is stated by ASAS-SN without its origin ({_V3_DOCS}); it connects "
+    "the magnitudes and fluxes of this table. ASAS-SN names the filter only V, and names neither a "
+    "filter curve nor the magnitude system. The filter identifier and the Vega system are a choice "
+    "of lc_discovery: Generic/Bessell.V of the SVO Filter Profile Service, with its wavelength. Its "
+    "SVO zero point, 3630.2 Jy, is not used. Sky Patrol V3 does not name its reference stars; the "
+    "first Sky Patrol used APASS (Kochanek et al. 2017, arXiv:1706.07060)."
+)
 
 
 @dataclass(frozen=True)
@@ -57,6 +75,7 @@ class AsassnBandSpec:
     mag_sys: str
     zp_flux_jy: float
     effective_wavelength_m: float
+    calibration_origin: str  # issued in the description of the calibration
 
 
 ASASSN_BANDS: tuple[AsassnBandSpec, ...] = (
@@ -67,6 +86,7 @@ ASASSN_BANDS: tuple[AsassnBandSpec, ...] = (
         mag_sys=ASASSN_G_MAG_SYS,
         zp_flux_jy=ASASSN_G_ZP_FLUX,
         effective_wavelength_m=ASASSN_G_EFFECTIVE_WAVELENGTH_M,
+        calibration_origin=ASASSN_G_CALIBRATION_ORIGIN,
     ),
     AsassnBandSpec(
         band_code="V",
@@ -75,6 +95,7 @@ ASASSN_BANDS: tuple[AsassnBandSpec, ...] = (
         mag_sys=ASASSN_V_MAG_SYS,
         zp_flux_jy=ASASSN_V_ZP_FLUX,
         effective_wavelength_m=ASASSN_V_EFFECTIVE_WAVELENGTH_M,
+        calibration_origin=ASASSN_V_CALIBRATION_ORIGIN,
     ),
 )
 

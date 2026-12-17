@@ -109,10 +109,10 @@ V3 sends ECSV. The plugin writes one VOTable for the band; every column has a de
 
 | | `g` | `V` |
 | --- | --- | --- |
-| Filter identifier | `SLOAN/SDSS.g` | `Generic/Johnson.V` |
+| Filter identifier | `SLOAN/SDSS.g` | `Generic/Bessell.V` |
 | Magnitude system | AB | Vega |
 | Flux of magnitude 0 | 3631 Jy | 3836.3 Jy |
-| Effective wavelength | 467.2 nm | 546.8 nm |
+| Effective wavelength | 467.17822137652 nm | 544.54294088648 nm |
 
 **Flux zero points.** V3 sends both the magnitude and the flux, so the zero point follows from
 each detection: `F0 = flux * 10^(0.4 * mag)`. Checked on 2026-12-15 with stars 24883984 and
@@ -124,18 +124,33 @@ detections), the same for every point within rounding. V3 states the same values
 and V3 says so too. `V` is not AB, and in practice a `V` magnitude that is not AB is a Vega
 magnitude. V3 does not name the system of `V`.
 
-3836.3 Jy is the value ASAS-SN uses. The SVO Filter Profile Service gives 3617.5 Jy for
-`Generic/Johnson.V` in the Vega system. Keep 3836.3 Jy: only this value connects the magnitudes
-and fluxes of V3. A `V` flux of ASAS-SN is therefore 6 percent (0.064 mag) higher than the flux
-that the SVO zero point gives for the same magnitude.
+3836.3 Jy is the value ASAS-SN uses; V3 does not explain where it comes from. The SVO Filter
+Profile Service gives 3630.2 Jy for `Generic/Bessell.V` in the Vega system. Keep 3836.3 Jy: only
+this value connects the magnitudes and fluxes of V3. A `V` flux of ASAS-SN is therefore 6 percent
+(0.060 mag) higher than the flux that the SVO zero point gives for the same magnitude.
 
-**Filters.** V3 names the bands only `g` and `V`, and SVO has no ASAS-SN filters. The
-identifiers are the nearest standard filters, and the wavelengths are the SVO effective
-wavelengths of these filters.
+**Filters.** V3 names the bands only `g` and `V`, and SVO has no ASAS-SN filters. The wavelengths
+are the SVO effective wavelengths of the filters we name.
 
-**Calibration catalogues.** V3 does not name them. Earlier versions of Sky Patrol used APASS
-(V, Kochanek et al. 2017, section 2) and ATLAS REFCAT2 (reference images, Hart et al. 2023,
-section 2.1).
+- `g`: ASAS-SN calls it "the SDSS g-band filter" ([Jayasinghe et al. 2018](https://arxiv.org/abs/1803.01001),
+  section 1), so the identifier is `SLOAN/SDSS.g`.
+- `V`: the V3 pages and the papers cited here say only "V", without a filter curve. They do not say
+  Johnson or Bessell. `Generic/Bessell.V` is our choice, the same as in the spectral coverage of
+  this plugin. Before 2026-12-17 it was `Generic/Johnson.V`.
+
+**Reference stars.** The V3 pages do not name them. Earlier versions of Sky Patrol:
+
+- First version: APASS stars with 11.5 < V < 14
+  ([Kochanek et al. 2017](https://arxiv.org/abs/1706.07060), section 2).
+- V2: the reference images were calibrated with the ATLAS Reference Catalog
+  ([Hart et al. 2023](https://arxiv.org/abs/2304.03791), section 2.1). Its g is in the Pan-STARRS
+  system ([Tonry et al. 2018](https://arxiv.org/abs/1809.09157)). It has g, r, i and z but no V, and
+  the paper does not say how V was calibrated with it.
+
+We found no statement about a colour correction between the ASAS-SN filters and the reference stars.
+
+**In the file.** The description of each photcal group says which values are stated by ASAS-SN and
+which are our choice. The three groups of a band differ only in the type of photometry.
 
 ## 5. Limits of V3
 

@@ -128,7 +128,9 @@ def _calibration(band: config.AsassnBandSpec, product: str) -> PhotDM:
         PhotDM: A separate object for each type, so that each gets its own group.
     """
     return PhotDM(
-        photcal=band_photcal(band, _CALIBRATION_NOTES[product]),
+        photcal=band_photcal(
+            band, f"{_CALIBRATION_NOTES[product]} {band.calibration_origin}"
+        ),
         photometry_filter=PhotometryFilter(
             filter_id=band.filter_identifier,
             name=band.filter_name,

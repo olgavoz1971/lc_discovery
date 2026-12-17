@@ -6,6 +6,7 @@ The tables are small ones in the form V3 sent on 2026-12-15.
 from __future__ import annotations
 
 import io
+import re
 
 import numpy as np
 import pytest
@@ -174,6 +175,22 @@ def test_each_type_has_its_own_calibration_and_the_time_is_barycentric(v3):
     assert lightcurve.get_flux_colnames() == ["flux", "flux_sub", "flux_sub_ref"]
     timesys = parse(io.BytesIO(fetch())).resources[0].time_systems[0]
     assert (timesys.timescale, timesys.refposition) == ("TDB", "BARYCENTER")
+
+
+@pytest.mark.parametrize(
+    ("band", "zero_point", "identifier", "origin"),
+    [
+        ("g", "3631", "SLOAN/SDSS.g", "AB system are stated by ASAS-SN"),
+        ("V", "3836.3", "Generic/Bessell.V", "identifier and the Vega system are a choice of lc_discovery"),
+    ],
+)
+def test_calibration_says_where_its_values_come_from(v3, band, zero_point, identifier, origin):
+    text = fetch(band=band).decode()
+    groups = re.findall(r'<GROUP[^>]*name="photcal.*?</GROUP>', text, flags=re.S)
+    assert groups
+    for group in groups:
+        assert f'value="{zero_point}' in group and f'value="{identifier}"' in group
+        assert origin in " ".join(group.split())
 
 
 def test_description_and_infos(v3):
