@@ -39,7 +39,10 @@ DATA_WARNINGS = (
     "(5) grade: A best data; B mean data; C like A and B but with a missing measurement; "
     'D "worst data, probably useless". '
     "(6) Stars brighter than about 8 mag are saturated. The pixels are 15 arcsec wide, so a close "
-    "neighbour can add its light; then the magnitude gets brighter from mag_0 to mag_4."
+    "neighbour can add its light; then the magnitude gets brighter from mag_0 to mag_4. "
+    "(7) Colour: the magnitudes have no colour correction, so a star whose colour differs from that "
+    "of the calibration stars (Tycho) can have an offset. The archive gives neither its size nor a "
+    "colour term."
 )
 
 
@@ -65,12 +68,15 @@ def _calibration(value: str, error: str, aperture: str) -> PhotDM:
             zp_mag_unit="mag",
             mag_sys=config.MAG_SYS,
             description=(
-                f"Calibration of {value} and {error}, {aperture}. The zero point in Jy is a choice "
-                "of lc_discovery, the archive gives none: filter Generic/Johnson.V of the SVO "
-                "Filter Profile Service, Vega system. The archive on its magnitudes: "
+                f"Calibration of {value} and {error}, {aperture}. The archive on its magnitudes: "
                 '"converted to Johnson\'s V using V=v+const calibration only (no color '
-                'correction)"; accurate on average to about 0.05 mag; '
-                f'"ASAS never pretended to be on any standard system" ({_HELP}).'
+                'correction)"; the constant is the median for Tycho stars, whose V was calculated from '
+                "the Tycho magnitudes VT and BT; accurate on average to about 0.05 mag; "
+                f'"ASAS never pretended to be on any standard system" ({_HELP}). '
+                "The archive names no filter curve and gives no zero point in Jy. The filter "
+                "identifier, the zero point and the Vega system are a choice of lc_discovery: "
+                "Generic/Johnson.V of the SVO Filter Profile Service, where the zero point is "
+                "calculated, not measured."
             ),
         ),
         photometry_filter=PhotometryFilter(

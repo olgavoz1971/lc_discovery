@@ -32,8 +32,12 @@ ASAS_REFPOSITION = "HELIOCENTER"
 # SuperWASP. See docs/providers/asas3.md, section 3.
 ASAS_TIMESCALE = "UTC"
 
-# SVO Filter Profile Service, Generic/Johnson.V (2026-12-16). Our choice: the archive
-# gives no zero point in Jy.
+# Why Johnson: "converted to Johnson's V using V=v+const calibration only (no color correction)"; the
+# constant comes from Tycho stars, "using V=VT-0.09 BT calibration"
+# (https://www.astrouw.edu.pl/asas/explanations.html, 2026-12-17). No filter curve is named.
+# The numbers are from the SVO Filter Profile Service, with all its digits; SVO calculates the zero
+# point. Our choice: the archive gives none.
+# https://svo2.cab.inta-csic.es/theory/fps/fps.php?PhotCalID=Generic/Johnson.V/Vega
 MAG_SYS = "Vega"
 FILTER_ZP_FLUX_JY = 3617.5031467419
-FILTER_EFFECTIVE_WAVELENGTH_M = 5467.57e-10
+FILTER_EFFECTIVE_WAVELENGTH_M = 5467.5739972259e-10

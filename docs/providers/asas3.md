@@ -181,22 +181,37 @@ measured) indication"; D "worst data, probably useless".
 reveals itself as brightening with increased aperture", so compare `mag_0` with `mag_4`. Stars
 brighter than about 8 mag are saturated (catalogue page).
 
+**7. Colour.** The magnitudes have no colour correction, see section 5.
+
 ## 5. Calibration
 
 | | |
 | --- | --- |
 | Filter identifier | `Generic/Johnson.V` |
 | Magnitude system | Vega |
-| Zero point | 0 mag = 3617.50 Jy |
-| Effective wavelength | 546.8 nm |
+| Zero point | 0 mag = 3617.5031467419 Jy |
+| Effective wavelength | 546.76 nm |
 
-- **The zero point in Jy is our choice.** The archive gives none. The value is from the SVO Filter
-  Profile Service (`https://svo2.cab.inta-csic.es/theory/fps/index.php?id=Generic/Johnson.V`,
-  2026-12-16).
-- The archive calls the band Johnson V: "ASAS v magnitudes are converted to Johnson's V using
-  V=v+const calibration only (no color correction)". It also says: "ASAS never pretended to be on any
-  standard system", and that its V is accurate on average to about 0.05 mag (all from the help page).
-- The photcal groups in the file say all this.
+**Why Johnson.** The quotations are from the help page:
+
+- "ASAS v magnitudes are converted to Johnson's V using V=v+const calibration only (no color correction)".
+- The constant is the "median" of "V_Tycho = v + constant" for Tycho stars. Their V was calculated from the Tycho
+  magnitudes, "using V=VT-0.09 BT calibration".
+- The camera had a "standard" V filter (Pojmanski 2002, [astro-ph/0210283](https://arxiv.org/abs/astro-ph/0210283)). No
+  filter curve is named.
+
+**How good it is.** "ASAS never pretended to be on any standard system". Its V is accurate on average to about 0.05 mag.
+
+**Colour.** There is no colour correction, so a star whose colour differs from that of the calibration stars can have an
+offset. The archive gives neither its size nor a colour term, so the file gives only a warning.
+
+**The zero point in Jy is our choice.** The archive gives none. The value is the parameter `ZeroPoint` in the
+[answer of the SVO Filter Profile Service](https://svo2.cab.inta-csic.es/theory/fps/fps.php?PhotCalID=Generic/Johnson.V/Vega),
+with all its digits. The web page of SVO shows it as a calculated value, not a specified one.
+
+**The photcal groups:**
+
+- Their descriptions say all this.
 - An error column belongs to the value column of the same photcal group. So each of the six pairs
   (`mag` and `mag_0` to `mag_4`, with their errors) has its own group, although the zero points are
   equal.

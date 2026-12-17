@@ -73,6 +73,8 @@ def test_calibration_and_time_system(asas_archive):  # noqa: F811
         assert photdm.filter.filter_id == "Generic/Johnson.V"
         assert photdm.photcal.zp_flux.value == pytest.approx(3617.5031467419)
         assert photdm.photcal.mag_sys == "Vega"
+        text = " ".join(photdm.photcal.description.split())
+        assert "Tycho" in text and "choice of lc_discovery" in text and "calculated, not measured" in text
     assert len({id(lightcurve.photdms[name]) for name in PAIRS}) == 6
 
 
