@@ -6,6 +6,7 @@ import math
 import os
 import re
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -107,6 +108,24 @@ class ServiceOption:
     description: str
     choices: tuple[str, ...]
     required: bool
+
+
+@dataclass(frozen=True)
+class CredentialField:
+    """One part of the login of a service, for example a token or a password.
+
+    Attributes:
+        name (str): Key in the ``credentials`` argument of the public calls.
+        label (str): Text for an input field.
+        secret (bool): True when the value must not be shown while it is typed.
+        env (str): Environment variable that is read when the caller gives no
+            ``credentials``.
+    """
+
+    name: str
+    label: str
+    secret: bool
+    env: str
 
 
 @dataclass(frozen=True)
@@ -229,15 +248,28 @@ class ForcedResult:
 
 @dataclass(frozen=True)
 class ServiceDescriptor:
-    """Description of one service for the caller."""
+    """Description of one service for the caller; enough to build a form.
+
+    Attributes:
+        service_id (str): Service slug.
+        display_name (str): Name for a person.
+        description (str): What the service measures.
+        service_url (str): Home page of the service.
+        options (tuple[ServiceOption, ...]): Options of ``submit``.
+        supports_delete (bool): True when ``delete`` works.
+        requires_credentials (bool): True when the caller needs an account.
+        credential_fields (tuple[CredentialField, ...]): Parts of the login.
+        credentials_description (str): How the caller gets an account.
+    """
 
     service_id: str
     display_name: str
     description: str
+    service_url: str
     options: tuple[ServiceOption, ...]
     supports_delete: bool
     requires_credentials: bool
-    credentials_env: tuple[str, ...]
+    credential_fields: tuple[CredentialField, ...]
     credentials_description: str
 
 
@@ -246,6 +278,10 @@ class ForcedPhotometryService(ABC):
 
     The plugin keeps nothing: no cache, no list of tasks. Everything that is
     needed later is in the ticket, which the public calls make and read.
+
+    One object serves all callers at the same time. So the login is an argument of
+    every method and must never be kept in the object. Never log it or put it in a
+    message or a ticket. An address that holds a part of it must not be shown either.
     """
 
     service_id: str
@@ -255,17 +291,19 @@ class ForcedPhotometryService(ABC):
     service_url: str
     supports_delete: bool
     requires_credentials: bool
-    credentials_env: tuple[str, ...] = ()  # environment variables with the caller's own credentials
+    credential_fields: tuple[CredentialField, ...] = ()  # the parts of the login
     credentials_description: str = ""  # how the caller gets them
 
     @abstractmethod
-    def submit_request(self, request: ForcedRequest) -> str | None:
+    def submit_request(self, request: ForcedRequest, login: dict[str, str]) -> str | None:
         """Sends one request to the service.
 
         Args:
             request (ForcedRequest): Checked request. When a time limit is
                 ``None`` the plugin must ask for the whole history, also where
                 the service has its own shorter default.
+            login (dict[str, str]): Login of the caller by the names of
+                ``credential_fields``, see ``login``.
 
         Returns:
             str or None: Task id of the service, ``None`` when it gives none. Letters,
@@ -274,11 +312,12 @@ class ForcedPhotometryService(ABC):
         """
 
     @abstractmethod
-    def task_status(self, ticket: Ticket) -> TaskStatus:
+    def task_status(self, ticket: Ticket, login: dict[str, str]) -> TaskStatus:
         """Asks the service for the state of one task.
 
         Args:
             ticket (Ticket): The task and what was asked for.
+            login (dict[str, str]): Login of the caller.
 
         Returns:
             TaskStatus: State. ``UNKNOWN`` when the service does not know the
@@ -286,45 +325,67 @@ class ForcedPhotometryService(ABC):
         """
 
     @abstractmethod
-    def task_result(self, ticket: Ticket) -> ForcedResult:
+    def task_result(self, ticket: Ticket, login: dict[str, str]) -> ForcedResult:
         """Downloads the result of a finished task.
 
         Args:
             ticket (Ticket): The task and what was asked for.
+            login (dict[str, str]): Login of the caller.
 
         Returns:
             ForcedResult: One VOTable per filter.
         """
 
-    def delete_task(self, ticket: Ticket) -> None:
+    def delete_task(self, ticket: Ticket, login: dict[str, str]) -> None:
         """Deletes one task at the service, if ``supports_delete``.
 
         Args:
             ticket (Ticket): The task and what was asked for.
+            login (dict[str, str]): Login of the caller.
         """
         raise NotImplementedError
 
-    def credentials(self) -> dict[str, str]:
-        """Reads the caller's credentials from the environment.
+    def login(self, credentials: Mapping[str, str] | None) -> dict[str, str]:
+        """Finds the login for one call.
+
+        Args:
+            credentials (Mapping[str, str] or None): Login given by the caller, by the
+                names of ``credential_fields``. ``None``: the environment variables
+                are read. When anything else is given, also an empty one, they are NOT
+                read: an application must not use the account of its server by mistake.
 
         Returns:
-            dict[str, str]: Values by the names in ``credentials_env``. Never log
-            them or put them in a message. An address that holds one must not be shown
-            either.
+            dict[str, str]: One value for every field.
 
         Raises:
-            CredentialsMissingError: When a variable is not set or empty; all of these
-                are named.
+            TypeError: When ``credentials`` is not a mapping.
+            ValueError: When it has an unknown name.
+            CredentialsMissingError: When a value is missing or empty; all missing
+                ones are named.
         """
-        values = {name: os.environ.get(name, "").strip() for name in self.credentials_env}
-        missing = [name for name, value in values.items() if not value]
+        fields = self.credential_fields
+        if credentials is None:
+            values = {item.name: os.environ.get(item.env) for item in fields}
+            problem = "set the environment variable(s) {}"
+            names = {item.name: item.env for item in fields}
+        else:
+            # The messages do not repeat what was given: it can be the secret itself.
+            known = ", ".join(repr(item.name) for item in fields) or "(none)"
+            if not isinstance(credentials, Mapping):
+                raise TypeError(f"{self.display_name}: credentials must be a dict with {known}.")
+            if not set(credentials) <= {item.name for item in fields}:
+                raise ValueError(f"{self.display_name}: unknown name in credentials. Known names: {known}.")
+            values = dict(credentials)
+            problem = "missing in the given login: {}"
+            names = {item.name: item.label for item in fields}
+        found = {item.name: (values.get(item.name) or "").strip() for item in fields}
+        missing = ", ".join(names[name] for name, value in found.items() if not value)
         if missing:
             raise CredentialsMissingError(
-                f"{self.display_name}: set the environment variable(s) "
-                f"{', '.join(missing)}. {self.credentials_description}",
+                f"{self.display_name}: {problem.format(missing)}. {self.credentials_description}",
                 url=self.service_url,
             )
-        return values
+        return found
 
     def check_options(self, options: dict) -> dict[str, str]:
         """Checks the options of the caller against the declared ones.
@@ -368,22 +429,23 @@ class ForcedPhotometryService(ABC):
 
         Raises:
             ValueError: When a service that needs an account does not say
-                which variables to set and how to get the credentials.
+                what the login consists of and how to get it.
         """
         if self.requires_credentials and not (
-            self.credentials_env and self.credentials_description
+            self.credential_fields and self.credentials_description
         ):
             raise ValueError(
-                f"Service '{self.service_id}': 'credentials_env' and "
+                f"Service '{self.service_id}': 'credential_fields' and "
                 "'credentials_description' are required when 'requires_credentials' is True."
             )
         return ServiceDescriptor(
             service_id=self.service_id,
             display_name=self.display_name,
             description=self.description,
+            service_url=self.service_url,
             options=self.options,
             supports_delete=self.supports_delete,
             requires_credentials=self.requires_credentials,
-            credentials_env=self.credentials_env,
+            credential_fields=self.credential_fields,
             credentials_description=self.credentials_description,
         )

@@ -130,6 +130,14 @@ def test_token_is_needed_and_not_shown(server, monkeypatch):
 # --- answers of the server -------------------------------------------------------
 
 
+@pytest.mark.parametrize("token", ["two parts", "line\nbreak", "t\u043eken"])
+def test_text_that_cannot_be_a_token_is_not_sent_or_shown(server, token):
+    with pytest.raises(CredentialsRejectedError) as caught:
+        fp.submit("atlas", BT_COM, image_type="reduced", credentials={"token": token})
+    assert token not in str(caught.value)
+    assert server.calls == []
+
+
 @pytest.mark.parametrize(
     "answer, error",
     [(_answer(401, {"detail": "Invalid token."}), CredentialsRejectedError),

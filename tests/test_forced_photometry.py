@@ -32,28 +32,34 @@ class _Service(ForcedPhotometryService):
     service_url = "https://example.org/"
     supports_delete = True
     requires_credentials = True
-    credentials_env = ("DUMMY_TOKEN", "DUMMY_MAIL")
+    credential_fields = (
+        fp.CredentialField("token", "Dummy token", True, "DUMMY_TOKEN"),
+        fp.CredentialField("email", "E-mail", False, "DUMMY_MAIL"),
+    )
     credentials_description = "Get it from the dummy page."
 
     def __init__(self):
         self.state = fp.TaskState.FINISHED
         self.answer = fp.ForcedResult((fp.ForcedLightCurve("cyan", 1, b"<VOTABLE/>"),))
-        self.sent, self.deleted, self.task_id = [], [], "42"
+        self.sent, self.deleted, self.logins, self.task_id = [], [], [], "42"
 
-    def submit_request(self, request):
-        self.credentials()
+    def submit_request(self, request, login):
+        self.logins.append(login)
         self.sent.append(request)
         return self.task_id
 
-    def task_status(self, ticket):
+    def task_status(self, ticket, login):
+        self.logins.append(login)
         self.asked = ticket
         return fp.TaskStatus(self.state, "Place 3 in the queue.")
 
-    def task_result(self, ticket):
+    def task_result(self, ticket, login):
+        self.logins.append(login)
         self.seen = (ticket.task_id, ticket.request)
         return self.answer
 
-    def delete_task(self, ticket):
+    def delete_task(self, ticket, login):
+        self.logins.append(login)
         self.deleted.append(ticket.task_id)
 
 
@@ -153,6 +159,29 @@ def test_delete_only_where_supported(service):
         fp.delete(ticket)
 
 
+def test_given_login_is_used_in_every_call(service):
+    given = {"token": "mine", "email": "a@example.org"}
+    ticket = fp.submit("dummy", POSITION, image_type="reduced", credentials=given)
+    for call in (fp.status, fp.result, fp.delete):
+        call(ticket, credentials=given)
+    assert service.logins == [given] * 5  # result() asks for the state first
+    assert "mine" not in ticket
+
+
+@pytest.mark.parametrize("given", [{}, {"token": "mine"}, {"token": None, "email": "a@example.org"}])
+def test_incomplete_login_never_falls_back_to_the_environment(service, given):
+    with pytest.raises(CredentialsMissingError, match="missing in the given login"):
+        fp.submit("dummy", POSITION, image_type="reduced", credentials=given)
+    assert service.sent == []
+
+
+@pytest.mark.parametrize("given, error", [("my-secret", TypeError), ({"my-secret": "x"}, ValueError)])
+def test_wrong_login_is_not_repeated_in_the_message(service, given, error):
+    with pytest.raises(error) as caught:
+        fp.submit("dummy", POSITION, image_type="reduced", credentials=given)
+    assert "my-secret" not in str(caught.value)
+
+
 def test_missing_credentials_name_the_variable(service, monkeypatch):
     monkeypatch.delenv("DUMMY_TOKEN")
     with pytest.raises(CredentialsMissingError, match=r"\(s\) DUMMY_TOKEN. Get it from"):
@@ -200,7 +229,7 @@ def test_empty_time_range(service):
 def test_list_services_tells_about_the_account(service):
     described = {item.service_id: item for item in fp.list_services()}["dummy"]
     assert described.requires_credentials
-    assert described.credentials_env == ("DUMMY_TOKEN", "DUMMY_MAIL")
+    assert [field.name for field in described.credential_fields] == ["token", "email"]
     service.credentials_description = ""
     with pytest.raises(ValueError, match="credentials_description"):
         fp.list_services()

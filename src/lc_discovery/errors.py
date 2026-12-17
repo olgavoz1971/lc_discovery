@@ -64,8 +64,8 @@ class ProviderResponseFormatError(LcDiscoveryError):
 class CredentialsMissingError(LcDiscoveryError):
     """The service needs a user account and the caller gave no credentials.
 
-    The message names the environment variable to set. Retrying without it
-    will not help.
+    The message names what is missing: the environment variable, or the part of the
+    login that was given with the call. Retrying without it will not help.
     """
 
 

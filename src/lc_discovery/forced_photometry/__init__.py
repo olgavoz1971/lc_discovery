@@ -14,6 +14,7 @@ from lc_discovery.forced_photometry.api import (
     submit,
 )
 from lc_discovery.forced_photometry.base import (
+    CredentialField,
     ForcedLightCurve,
     ForcedPosition,
     ForcedResult,
@@ -24,6 +25,7 @@ from lc_discovery.forced_photometry.base import (
 )
 
 __all__ = [
+    "CredentialField",
     "ForcedLightCurve",
     "ForcedPosition",
     "ForcedResult",

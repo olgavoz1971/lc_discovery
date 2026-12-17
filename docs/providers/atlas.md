@@ -24,6 +24,8 @@ You need your own account: register at the server (one account per person), copy
 export ATLAS_TOKEN=...
 ```
 
+Or give it with each call: `credentials={"token": "..."}` ([Login](../forced_photometry.md#login)).
+
 The results are public and you may share them; please cite ATLAS (INFO `citation` in the file). The account protects
 the server, not the data: "The queue gives each user a fair share of the run time" (the FAQ). So use your own token, and
 do not share it.

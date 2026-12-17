@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from lc_discovery.errors import ProviderResponseFormatError
+from lc_discovery.errors import CredentialsRejectedError, ProviderResponseFormatError
 from lc_discovery.forced_photometry.atlas import client, config
 from lc_discovery.forced_photometry.atlas.table import parse_result
 from lc_discovery.forced_photometry.atlas.votable import filter_of, issue_votable
 from lc_discovery.forced_photometry.base import (
+    CredentialField,
     ForcedPhotometryService,
     ForcedRequest,
     ForcedResult,
@@ -41,13 +42,13 @@ class AtlasService(ForcedPhotometryService):
     service_url = f"{config.BASE_URL}/"
     supports_delete = True
     requires_credentials = True
-    credentials_env = ("ATLAS_TOKEN",)
+    credential_fields = (CredentialField("token", "ATLAS token", secret=True, env="ATLAS_TOKEN"),)
     credentials_description = (
         f"Register at {config.BASE_URL}/ (one account per person) and copy your token from "
         f"{config.BASE_URL}/apitoken/."
     )
 
-    def submit_request(self, request: ForcedRequest) -> str:
+    def submit_request(self, request: ForcedRequest, login: dict[str, str]) -> str:
         """Sends one task. See the base class."""
         position = request.position
         start = request.time_start_mjd
@@ -70,15 +71,15 @@ class AtlasService(ForcedPhotometryService):
             fields["radec_epoch_year"] = f"{position.epoch:.1f}"
             fields["propermotion_ra"] = position.pm_ra_masyr
             fields["propermotion_dec"] = position.pm_dec_masyr
-        return client.send_task(fields, self._token())
+        return client.send_task(fields, _token(login))
 
-    def task_status(self, ticket: Ticket) -> TaskStatus:
+    def task_status(self, ticket: Ticket, login: dict[str, str]) -> TaskStatus:
         """Asks for the state of a task. See the base class."""
-        return _status(client.read_task(_number(ticket), self._token()))
+        return _status(client.read_task(_number(ticket), _token(login)))
 
-    def task_result(self, ticket: Ticket) -> ForcedResult:
+    def task_result(self, ticket: Ticket, login: dict[str, str]) -> ForcedResult:
         """Downloads the result and writes one VOTable per filter. See the base class."""
-        token, request = self._token(), ticket.request
+        token, request = _token(login), ticket.request
         task = client.read_task(_number(ticket), token)
         state = _status(task)
         if state.state is not TaskState.FINISHED:
@@ -105,13 +106,31 @@ class AtlasService(ForcedPhotometryService):
         curves = tuple(issue_votable(code, rows[rows["F"] == code], request) for code in order)
         return ForcedResult(curves, tuple(notes))
 
-    def delete_task(self, ticket: Ticket) -> None:
+    def delete_task(self, ticket: Ticket, login: dict[str, str]) -> None:
         """Deletes a task at the server. See the base class."""
-        client.delete_task(_number(ticket), self._token())
+        client.delete_task(_number(ticket), _token(login))
 
-    def _token(self) -> str:
-        """Returns the token of the caller."""
-        return self.credentials()["ATLAS_TOKEN"]
+
+def _token(login: dict[str, str]) -> str:
+    """Returns the token of the caller.
+
+    Args:
+        login (dict[str, str]): Login of the caller.
+
+    Returns:
+        str: The token.
+
+    Raises:
+        CredentialsRejectedError: When it has characters that an HTTP header cannot hold. The
+            error of ``requests`` would repeat the token.
+    """
+    token = login["token"]
+    if not all("!" <= character <= "~" for character in token):
+        raise CredentialsRejectedError(
+            f"{config.DISPLAY_NAME}: this is not a token; it has a space or a character that no token has.",
+            url=f"{config.BASE_URL}/apitoken/",
+        )
+    return token
 
 
 def _number(ticket: Ticket) -> str:

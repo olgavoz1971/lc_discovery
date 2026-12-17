@@ -31,7 +31,7 @@ for curve in fp.result(ticket).light_curves:
 | Call | What it does |
 | --- | --- |
 | `list_services()` | The services, their options, and whether you need an account. |
-| `submit(service_id, position, *, time_start_mjd=None, time_end_mjd=None, **options)` | Sends one request for all filters and returns a ticket. Without time limits it asks for the whole history. |
+| `submit(service_id, position, *, time_start_mjd=None, time_end_mjd=None, credentials=None, **options)` | Sends one request for all filters and returns a ticket. Without time limits it asks for the whole history. |
 | `status(ticket)` | Asks once for the state: `waiting`, `running`, `finished`, `failed`, or `unknown` (the service does not know the task). It does not wait. |
 | `result(ticket)` | One calibrated VOTable per filter that has points, and `notes`, for example which filter has none. Raises `ResultNotReadyError` when it is too early. |
 | `delete(ticket)` | Deletes the task at the service, if the service allows it. Nothing is deleted unless you call this. |
@@ -44,9 +44,35 @@ for curve in fp.result(ticket).light_curves:
   ascension includes the cos(Dec) factor, as in Gaia. A proper motion needs the
   epoch of the position.
 - **Required options have no default.** `submit` stops and lists the choices.
-- **Your own account.** A service with `requires_credentials` reads your token
-  or password from the environment variables named in `credentials_env`. They are never in a
-  ticket, a file or a message. A public application hides such services.
+- **Your own account.** See the next section.
+
+## Login
+
+A service with `requires_credentials` needs your own account. There are two ways to give the login:
+
+| | For | How |
+| --- | --- | --- |
+| Environment variables | your own computer | set them once; the calls need nothing more |
+| `credentials={...}` in the call | an application for several people, or a script that keeps the login elsewhere | give it to `submit`, `status`, `result` and `delete` |
+
+```python
+fp.status(ticket, credentials={"token": token})
+```
+
+`list_services()` says what a login consists of. Each entry of `credential_fields` has:
+
+| Attribute | Meaning |
+| --- | --- |
+| `name` | the key in `credentials` |
+| `label` | a text for an input field |
+| `secret` | hide the value while it is typed |
+| `env` | the environment variable |
+
+- **When `credentials` is given, the environment variables are never read**, also when it is empty or incomplete: that
+  is an error. So an application must always give it. Otherwise a visitor without a login would use the account
+  of the server.
+- The login is used for one call and kept nowhere. It is never in a ticket, a file or a message.
+- The same ticket works in an application and on your own computer, with the login of the same account.
 
 ## The position from Gaia DR4
 
@@ -109,6 +135,8 @@ The issued VOTables follow [schema.md](schema.md), like those of the missions.
 
 - `task_status`, `task_result` and `delete_task` get the whole ticket. A service that gives no task
   number returns `None` from `submit_request`, and its plugin finds the task by the request and its time.
+- Declare the parts of the login in `credential_fields`. Every method gets the login as an argument. Never keep it in
+  the plugin object: one object serves all callers.
 - When credentials are part of an address, keep that address out of messages and logs.
 - The task id must not be a URL: build the address in the plugin, so that a
   changed ticket cannot send the token to another server.
