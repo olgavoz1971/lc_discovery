@@ -19,7 +19,7 @@ from lc_discovery.providers.kepler_k2.ids import (
     pick_archive_id_from_simbad,
 )
 from lc_discovery.providers.kepler_k2.provider import KeplerK2Provider
-from lc_discovery.registry import get_provider, list_missions
+from lc_discovery.registry import list_missions
 from lc_discovery.simbad import SimbadResolveResult
 from tests.issued import load_issued
 
@@ -82,14 +82,6 @@ def _issue(lc, *, mission="Kepler", author="Kepler"):
         product_filename="f_llc.fits",
     )
     return payload, load_issued(payload)
-
-
-def test_registry_entry():
-    """The plugin is registered under its own id."""
-    assert "kepler_k2" in {item.mission_id for item in list_missions()}
-    provider = get_provider("kepler_k2")
-    assert provider.display_name == "Kepler/K2 archive"
-    assert provider.is_mock is False
 
 
 def test_prefix_is_required_and_bare_integers_are_not_accepted():

@@ -4,7 +4,7 @@ from astropy.table import Table
 
 from lc_discovery.providers.gaia_dr3_veb import config
 from lc_discovery.providers.gaia_dr3_veb.provider import GaiaDr3VebProvider
-from lc_discovery.providers.gaia_dr3_veb.ssa_catalog import map_ssa_table_to_catalog, parse_ssa_location
+from lc_discovery.providers.gaia_dr3_veb.ssa_catalog import map_ssa_table_to_catalog
 from lc_discovery.lc_key import decode_lc_key
 from lc_discovery.tap.dialect import TapQueryDialect
 from catalogue_numbers import AA_AND
@@ -41,17 +41,6 @@ def _sample_ssa_table() -> Table:
             "t_max": [57887.5337, 57887.709377, 57887.5336],
         }
     )
-
-
-def test_parse_ssa_location():
-    """ssa_location parenthesis and bracket syntax parse to RA/Dec degrees."""
-    ra, dec = parse_ssa_location("(346.3451680066484, 47.67629184752743)")
-    assert ra == 346.3451680066484
-    assert dec == 47.67629184752743
-
-    ra2, dec2 = parse_ssa_location("[346.3451680066484 47.67629184752743]")
-    assert ra2 == 346.3451680066484
-    assert dec2 == 47.67629184752743
 
 
 def test_map_ssa_table_to_catalog_builds_lc_keys(monkeypatch):
@@ -94,11 +83,6 @@ def test_veb_adql_cone_query():
     assert "1 = CONTAINS(ssa_location, CIRCLE(" in adql
     assert "'ICRS'" not in adql
     assert f"CIRCLE({AA_AND.ra_deg}, {AA_AND.dec_deg}," in adql
-
-
-def test_veb_tap_dialect_is_adql_21():
-    """VEB provider declares ADQL 2.1 for the UPJS TAP service."""
-    assert config.TAP_QUERY_DIALECT == TapQueryDialect.ADQL_2_1
 
 
 def test_veb_search_catalog_by_source_id(monkeypatch):

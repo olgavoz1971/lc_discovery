@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import re
 
 import numpy as np
 import pytest
@@ -67,9 +66,8 @@ def test_nothing_is_invented_for_the_other_bands(archive, band):  # noqa: F811
 
 def test_the_table_explains_itself(archive):  # noqa: F811
     words = text(issue(archive))
-    for part in ("1 of the 3 measurements of the archive are given", "Left out: 1 that do not pass", "and 1 that are "
-                 "probably another object", "within 40 arcsec", "the aperture of the photometry",
-                 "tenths of a magnitude", "Not stated by the archive", "refposition is UNKNOWN"):  # fmt: skip
+    for part in ("1 of the 3 measurements", "1 that do not pass", "1 that are probably another object",
+                 "refposition is UNKNOWN"):  # fmt: skip
         assert part in words
 
 
@@ -94,8 +92,3 @@ def test_search_and_download_send_the_same_request(archive):  # noqa: F811
 def test_address_of_the_full_table(archive):  # noqa: F811
     infos = {item.name: item.value for item in parse(io.BytesIO(issue(archive))).resources[0].infos}
     assert infos["full_table"].endswith("votable?ra=24.3543000&dec=-45.6778000&sr=0.0111111")
-
-
-def test_no_identifier_is_used_twice(archive):  # noqa: F811
-    identifiers = re.findall(rb'\bID="([^"]+)"', issue(archive))
-    assert len(identifiers) == len(set(identifiers))

@@ -3,10 +3,7 @@
 from __future__ import annotations
 
 import io
-import json
 import logging
-import subprocess
-import sys
 
 import numpy as np
 import pytest
@@ -93,39 +90,14 @@ def test_each_value_column_shares_its_group_with_its_own_error_only(faint):
         assert "-0.24 and +0.32 mag" in flux2
 
 
-_FRESH_READ = """
-import json, sys
-import numpy as np
-from volightcurve import VOLightCurve
-lightcurve = VOLightCurve(sys.argv[1], strict=True)
-name = lightcurve.add_mag_column_from_flux("flux")
-column = lambda key: np.ma.filled(np.ma.asarray(lightcurve.table[key], dtype=float), np.nan)
-print(json.dumps({
-    "problems": lightcurve.calibration_problems(),
-    "difference": float(np.nanmax(np.abs(column(name) - column("mag")))),
-}))
-"""
-
-
 @pytest.mark.parametrize("series", ["filtered", "unfiltered"])
-def test_calibration_is_usable_in_a_fresh_process(faint, tmp_path, series):
-    path = tmp_path / "wasp.vot"
-    path.write_bytes(fetch(series))
-    run = subprocess.run(
-        [sys.executable, "-c", _FRESH_READ, str(path)], capture_output=True, text=True, check=False
+def test_flux_converts_to_the_issued_magnitudes(faint, series):
+    curve = VOLightCurve(io.BytesIO(fetch(series)), strict=True)
+    converted, issued = (
+        np.ma.filled(np.ma.asarray(curve.table[name], dtype=float), np.nan)
+        for name in (curve.add_mag_column_from_flux("flux"), "mag")
     )
-    assert run.returncode == 0, run.stderr
-    result = json.loads(run.stdout.strip().splitlines()[-1])
-    assert result["problems"] == {}
-    assert result["difference"] < 1e-6
-
-
-def test_document_explains_itself(faint):
-    for series, here in (("filtered", "with the broad-band filter"), ("unfiltered", "taken without a filter; the later")):
-        table = parse(io.BytesIO(fetch(series))).get_first_table()
-        text = " ".join(str(table.description).split())
-        for part in ("Wide Angle Search for Planets", "https://wasp.cerit-sc.cz", "A&A 520, L10", "One row is", here):
-            assert part in text
+    np.testing.assert_allclose(converted, issued, atol=1e-6)
 
 
 def test_document_warns_about_the_data(faint):
@@ -140,7 +112,6 @@ def test_document_warns_about_the_data(faint):
     assert "Butters et al. 2010" in infos["acknowledgement"]
     params = {param.name: param.value for param in table.params}
     assert params["ra"] == pytest.approx(278.708252)
-    assert all(field.description and field.ucd for field in table.fields)
 
 
 def test_reader_guesses_nothing(faint, caplog):

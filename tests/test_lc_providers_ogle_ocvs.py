@@ -10,8 +10,6 @@ from lc_discovery.providers.ogle_ocvs.object_id import (
 )
 from lc_discovery.providers.ogle_ocvs.provider import OgleOcvsProvider
 from lc_discovery.providers.ogle_ocvs.ssa_catalog import map_ssa_table_to_catalog
-from lc_discovery.shared.tap_ssa_row import parse_ssa_location
-from lc_discovery.registry import get_provider, list_missions
 from lc_discovery.tap.dialect import TapQueryDialect
 from types import SimpleNamespace
 
@@ -71,13 +69,6 @@ def test_pick_ogle_archive_id_from_simbad():
     assert match.match_kind == "ogle_object_id"
 
 
-def test_parse_ssa_location():
-    """Parenthesis sky location syntax parses to RA/Dec degrees."""
-    ra, dec = parse_ssa_location("(17.193708333333312, -72.11341666666681)")
-    assert ra == 17.193708333333312
-    assert dec == -72.11341666666681
-
-
 def test_map_ssa_table_to_catalog_includes_mean_mag():
     """TAP rows map to catalogue schema with optional mean magnitude column."""
     catalog = map_ssa_table_to_catalog(
@@ -94,28 +85,11 @@ def test_map_ssa_table_to_catalog_includes_mean_mag():
     assert payload["object_id"] == "OGLE-SMC-ECL-05425"
 
 
-def test_ogle_adql_object_id_query():
-    """Direct object_id ADQL uses quoted string equality."""
-    adql = config.adql_catalog_by_object_id("OGLE-SMC-ECL-05425")
-    assert "FROM ogle.ts_ssa" in adql
-    assert "object_id = 'OGLE-SMC-ECL-05425'" in adql
-    assert adql.startswith("SELECT ")
-
-
 def test_ogle_adql_cone_query():
     """Cone ADQL puts the sky point inside the search circle."""
     adql = config.adql_catalog_cone(ra_deg=17.19, dec_deg=-72.11, radius_arcsec=15.0)
     assert "1 = CONTAINS(ssa_location, CIRCLE(" in adql
     assert "'ICRS'" not in adql
-
-
-def test_ogle_registry_entry():
-    """OGLE OCVS provider is registered for Discovery."""
-    mission_ids = {item.mission_id for item in list_missions()}
-    assert "ogle_ocvs" in mission_ids
-    provider = get_provider("ogle_ocvs")
-    assert provider.display_name == "OGLE OCVS"
-    assert provider.is_mock is False
 
 
 def test_ogle_search_catalog_by_object_id(monkeypatch):
@@ -136,6 +110,7 @@ def test_ogle_search_catalog_by_object_id(monkeypatch):
     table = provider.search_catalog(object_name="OGLE SMC-ECL- 5425")
     assert len(table) == 2
     assert captured["dialect"] == TapQueryDialect.ADQL_2_1
+    assert "FROM ogle.ts_ssa" in captured["adql"]
     assert "object_id = 'OGLE-SMC-ECL-05425'" in captured["adql"]
 
 
@@ -187,7 +162,6 @@ def _ogle_votable(*, filter_id: str) -> bytes:
 
 def _parse(payload: bytes):
     """Parses enriched bytes the way Discovery does after the plugin returns."""
-    import io
 
     from issued import load_issued
 

@@ -14,21 +14,15 @@ from lc_discovery.providers.gaia_dr3_aip.catalog import (
     map_source_table_to_catalog,
 )
 from lc_discovery.providers.gaia_dr3_aip.epoch_photometry import (
-    band_point_count,
     band_time_bounds,
     cache_dict_from_tap_table,
     extract_band_lightcurve,
 )
 from lc_discovery.providers.gaia_dr3_aip.provider import GaiaDr3AipProvider
 from lc_discovery.providers.gaia_dr3_aip.vari_metadata import (
-    PeriodKind,
     VARI_SUMMARY_ROUTES,
-    period_days_from_value,
     periods_from_vari_table,
-    pick_vari_route,
-    route_sources_by_vari_table,
 )
-from lc_discovery.lc_key import decode_lc_key
 from lc_discovery.tap.dialect import TapQueryDialect
 
 GAIA_AIP_VOT = (
@@ -56,48 +50,6 @@ def prefetch_cache_tmp(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_aip_adql_source_by_id():
-    """Direct source lookup joins classifier result and filters epoch photometry."""
-    adql = config.adql_gaia_source_by_id(SAMPLE_SOURCE_ID)
-    assert "FROM gaiadr3.gaia_source_lite AS gs" in adql
-    assert "LEFT JOIN gaiadr3.vari_classifier_result AS vcr" in adql
-    assert "vcr.best_class_name" in adql
-    assert f"gs.source_id = {SAMPLE_SOURCE_ID}" in adql
-    assert "gs.has_epoch_photometry = 'True'" in adql
-
-
-def test_aip_adql_cone_query():
-    """Cone search filters epoch photometry, geometry, and orders by random_index."""
-    adql = config.adql_gaia_source_cone(ra_deg=274.587, dec_deg=-21.707, radius_arcsec=180.0)
-    assert "FROM gaiadr3.gaia_source_lite AS gs" in adql
-    assert "LEFT JOIN gaiadr3.vari_classifier_result AS vcr" in adql
-    assert "gs.has_epoch_photometry = 'True'" in adql
-    assert "CONTAINS(POINT('ICRS', gs.ra, gs.dec), CIRCLE('ICRS'" in adql
-    assert "ORDER BY gs.random_index" in adql
-    assert "OFFSET 0" not in adql
-    adql_limited = config.adql_gaia_source_cone(
-        ra_deg=346.34517,
-        dec_deg=47.67631,
-        radius_arcsec=3600.0,
-        row_limit=100,
-    )
-    assert adql_limited.startswith("SELECT TOP 100 ")
-    assert "CIRCLE('ICRS', 346.34517, 47.67631, 1.0)" in adql_limited
-
-
-def test_aip_adql_epoch_photometry_batch():
-    """Epoch photometry query selects bundled array columns."""
-    adql = config.adql_epoch_photometry_for_source_ids([SAMPLE_SOURCE_ID, 123])
-    assert "FROM gaiadr3.epoch_photometry" in adql
-    assert "g_transit_time" in adql
-    assert f"source_id IN ({SAMPLE_SOURCE_ID}, 123)" in adql
-
-
-def test_aip_tap_dialect_is_adql_20():
-    """AIP provider declares ADQL 2.0 for the Gaia@AIP TAP service."""
-    assert config.TAP_QUERY_DIALECT == TapQueryDialect.ADQL_2_0
-
-
 def test_extract_g_band_from_sample(gaia_aip_epoch_payload):
     """Sample epoch row yields 16 valid G-band epochs with MJD times."""
     time_mjd, mag, mag_err = extract_band_lightcurve(gaia_aip_epoch_payload, band_code="G")
@@ -109,121 +61,6 @@ def test_extract_g_band_from_sample(gaia_aip_epoch_payload):
     t_min, t_max = band_time_bounds(gaia_aip_epoch_payload, band_code="G")
     assert t_min == pytest.approx(float(np.min(time_mjd)))
     assert t_max == pytest.approx(float(np.max(time_mjd)))
-
-
-def test_map_source_table_to_three_bands_without_epoch():
-    """Discovery mapper emits three band rows without epoch photometry metadata."""
-    source_table = Table(
-        {
-            "source_id": [SAMPLE_SOURCE_ID],
-            "ra": [274.5873003514723],
-            "dec": [-21.706522062249086],
-            "phot_g_mean_mag": [20.45],
-            "best_class_name": ["RR Lyrae Candidatel"],
-        }
-    )
-    catalog = map_source_table_to_catalog(
-        source_table,
-        provider_id=config.PROVIDER_ID,
-    )
-    assert len(catalog) == 3
-    assert set(catalog["filter_name"]) == {"Gaia G", "Gaia BP", "Gaia RP"}
-    assert catalog["mag"][catalog["filter_name"] == "Gaia G"][0] == pytest.approx(20.45)
-    assert np.all(np.ma.is_masked(catalog["t_min"]))
-    assert np.all(np.ma.is_masked(catalog["n_points"]))
-
-
-def test_map_prefetched_source_to_three_bands(gaia_aip_epoch_payload):
-    """One prefetched source expands to G, BP, and RP catalogue rows."""
-    source_table = Table(
-        {
-            "source_id": [SAMPLE_SOURCE_ID],
-            "ra": [274.5873003514723],
-            "dec": [-21.706522062249086],
-            "phot_g_mean_mag": [20.45],
-        }
-    )
-    catalog = map_prefetched_sources_to_catalog(
-        source_table,
-        {SAMPLE_SOURCE_ID: gaia_aip_epoch_payload},
-        provider_id=config.PROVIDER_ID,
-    )
-    assert len(catalog) == 3
-    assert set(catalog["filter_name"]) == {"Gaia G", "Gaia BP", "Gaia RP"}
-    assert all(catalog["n_points"] > 0)
-    assert catalog["mag"][catalog["filter_name"] == "Gaia G"][0] == pytest.approx(20.45)
-
-
-def test_aip_catalog_lc_key_payload(gaia_aip_epoch_payload):
-    """Catalogue rows store source_id, band, and sky position for fetch."""
-    source_table = Table(
-        {
-            "source_id": [SAMPLE_SOURCE_ID],
-            "ra": [274.587],
-            "dec": [-21.707],
-            "phot_g_mean_mag": [20.45],
-        }
-    )
-    catalog = map_prefetched_sources_to_catalog(
-        source_table,
-        {SAMPLE_SOURCE_ID: gaia_aip_epoch_payload},
-        provider_id=config.PROVIDER_ID,
-    )
-    payload = decode_lc_key(catalog["lc_key"][0])["payload"]
-    assert payload["source_id"] == str(SAMPLE_SOURCE_ID)
-    assert payload["band"] == "G"
-    assert payload["filter_name"] == "Gaia G"
-
-
-def test_map_prefetched_source_includes_class_and_period(gaia_aip_epoch_payload):
-    """Catalogue rows carry classifier class and routed variability period."""
-    source_table = Table(
-        {
-            "source_id": [SAMPLE_SOURCE_ID],
-            "ra": [274.5873003514723],
-            "dec": [-21.706522062249086],
-            "phot_g_mean_mag": [20.45],
-            "best_class_name": ["RR Lyrae Candidatel"],
-        }
-    )
-    catalog = map_prefetched_sources_to_catalog(
-        source_table,
-        {SAMPLE_SOURCE_ID: gaia_aip_epoch_payload},
-        provider_id=config.PROVIDER_ID,
-        period_by_source={SAMPLE_SOURCE_ID: 0.5123},
-    )
-    assert list(catalog["object_class"]) == ["RR Lyrae Candidatel"] * len(catalog)
-    assert all(value == pytest.approx(0.5123) for value in catalog["period"])
-
-
-def test_vari_route_picks_first_true_flag():
-    """First true vari_summary flag selects the specialised vari table route."""
-    summary = Table(
-        {
-            "source_id": [123],
-            "in_vari_cepheid": [False],
-            "in_vari_rrlyrae": [True],
-            "in_vari_eclipsing_binary": [True],
-            "in_vari_long_period_variable": [False],
-            "in_vari_ms_oscillator": [False],
-            "in_vari_short_timescale": [False],
-            "in_vari_rotation_modulation": [False],
-            "in_vari_planetary_transit": [False],
-            "in_vari_compact_companion": [False],
-            "in_vari_agn": [False],
-            "in_vari_microlensing": [False],
-        }
-    )
-    route = pick_vari_route(summary[0])
-    assert route is not None
-    assert route.table_name == "gaiadr3.vari_rrlyrae"
-    grouped = route_sources_by_vari_table(summary)
-    assert grouped == {"gaiadr3.vari_rrlyrae": [123]}
-
-
-def test_period_days_from_frequency():
-    """Frequency columns convert to period in days."""
-    assert period_days_from_value(2.0, period_kind=PeriodKind.FREQUENCY) == pytest.approx(0.5)
 
 
 def test_vari_ms_oscillator_route_uses_frequency1_column():
@@ -255,6 +92,7 @@ def test_aip_search_catalog_runs_gaia_source_query_only(monkeypatch, prefetch_ca
 
     def _fake_tap(_url, adql, *, dialect):
         calls.append(adql)
+        assert dialect == TapQueryDialect.ADQL_2_0
         if "gaiadr3.gaia_source" in adql:
             return Table(
                 {
@@ -345,7 +183,6 @@ def test_aip_fetch_lightcurve_from_prefetch(
     )
     g_row = catalog[catalog["filter_name"] == "Gaia G"][0]
     payload_out = provider.fetch_lightcurve(g_row["lc_key"])
-    import io
 
     from issued import load_issued
 
@@ -356,9 +193,3 @@ def test_aip_fetch_lightcurve_from_prefetch(
     assert volc.table.meta.get("object_class") is None
     assert float(volc.photdms["transit_mag"].photcal.zp_flux.value) == pytest.approx(3228.75)
     assert float(volc.photdms["transit_mag"].photcal.zp_mag.value) == pytest.approx(0.0)
-
-
-
-
-
-

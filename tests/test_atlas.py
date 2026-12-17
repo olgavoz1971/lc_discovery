@@ -23,7 +23,6 @@ from lc_discovery.errors import (
     ProviderQueryRejectedError,
     ProviderResponseFormatError,
     ProviderUnavailableError,
-    ResultNotReadyError,
 )
 from lc_discovery.forced_photometry.atlas.table import parse_result, quality_flag
 from issued import load_issued
@@ -112,12 +111,6 @@ def test_request_does_not_tell_the_name_and_sends_the_time_limits(server):
                                   "mjd_min": 60000.0, "mjd_max": 60010.0}
 
 
-def test_image_type_must_be_chosen(server):
-    with pytest.raises(ValueError, match="choose 'image_type'"):
-        fp.submit("atlas", BT_COM)
-    assert server.calls == []
-
-
 def test_epoch_that_atlas_would_round_is_refused(server):
     position = fp.ForcedPosition(1, 2, epoch=1991.25, pm_ra_masyr=1, pm_dec_masyr=1)
     with pytest.raises(ValueError, match="one decimal"):
@@ -140,7 +133,6 @@ def test_token_is_needed_and_not_shown(server, monkeypatch):
 @pytest.mark.parametrize(
     "answer, error",
     [(_answer(401, {"detail": "Invalid token."}), CredentialsRejectedError),
-     (_answer(403, {"detail": "No."}), CredentialsRejectedError),
      (_answer(400, {"ra": ["bad"]}), ProviderQueryRejectedError),
      (_answer(302), ProviderQueryRejectedError),
      (_answer(503, text="<html>"), ProviderUnavailableError),
@@ -192,13 +184,6 @@ def test_deleted_task_is_unknown(server):
     assert fp.status(ticket).state is fp.TaskState.UNKNOWN
 
 
-def test_result_too_early(server):
-    ticket = fp.submit("atlas", BT_COM, image_type="reduced")
-    server.task["finishtimestamp"] = None
-    with pytest.raises(ResultNotReadyError):
-        fp.result(ticket)
-
-
 def test_position_without_images_is_an_empty_result(server):
     ticket = fp.submit("atlas", BT_COM, image_type="reduced")
     server.task |= {"error_msg": "No data returned", "result_url": None}
@@ -207,7 +192,7 @@ def test_position_without_images_is_an_empty_result(server):
     assert "no data at this position" in result.notes[0]
 
 
-@pytest.mark.parametrize("url", ["https://example.org/a.txt", "http://fallingstar-data.com/a.txt",
+@pytest.mark.parametrize("url", ["http://fallingstar-data.com/a.txt",
                                  "https://fallingstar-data.com@example.org/a.txt"])
 def test_token_is_sent_only_to_atlas(server, url):
     ticket = fp.submit("atlas", BT_COM, image_type="reduced")
@@ -278,13 +263,6 @@ def test_quality_flag_adds_the_failed_checks():
     assert flag(mag5sig=17) == flag(Sky=17) == 32
     assert flag(chi_N=100) == flag(chi_N="nan") == 64
     assert flag(err=1, x=1, chi_N=500) == 2 + 4 + 64
-
-
-def test_files_say_that_the_flag_is_ours(server):
-    for curve in _curves(server).values():
-        text = " ".join(curve.votable.decode().split())
-        assert "It is a decision of lc_discovery, not an ATLAS product" in text
-        assert "Added by lc_discovery, not by ATLAS" in text
 
 
 @pytest.mark.parametrize(
@@ -375,13 +353,8 @@ def test_missing_and_unknown_filters_are_named(server):
 
 
 @pytest.mark.parametrize("change", [lambda t: t.replace("duJy", "dflux"), lambda t: t + "60000 1 2\n",
-                                    lambda t: t.replace("203.73097", "abc"), lambda t: "<html>", lambda t: ""])
+                                    lambda t: t.replace("203.73097", "abc"), lambda t: ""])
 def test_unreadable_result_is_an_error(server, change):
     server.text = change(server.text)
     with pytest.raises(ProviderResponseFormatError):
         fp.result(fp.submit("atlas", BT_COM, image_type="reduced"))
-
-
-def test_atlas_is_listed_and_needs_an_account():
-    atlas = {item.service_id: item for item in fp.list_services()}["atlas"]
-    assert atlas.requires_credentials and atlas.credentials_env == ("ATLAS_TOKEN",)

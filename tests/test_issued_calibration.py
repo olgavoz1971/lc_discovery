@@ -13,6 +13,7 @@ the plugin issues as ``{name: VOTable bytes}``, and add it to ``CASES``.
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
 import sys
@@ -37,6 +38,7 @@ import test_mmt9_votable
 import test_ngts
 import test_superwasp_lightcurve
 import test_superwasp_votable
+from astropy.io.votable import parse
 from astropy.table import Table
 from test_asas3_lightcurve import asas_archive  # noqa: F401  (fixture)
 from test_asassn_v3_lightcurve import v3  # noqa: F401  (fixture)
@@ -288,6 +290,10 @@ COLUMNS_WITHOUT_ZERO_POINTS = {
     ("mmt9", "mag"): "docs/providers/mmt9.md, 5",
     ("mmt9", "mag_err"): "docs/providers/mmt9.md, 5",
 }
+# Plugins whose issued columns do not all have a description, or a UCD. For OGLE and ZTF only the
+# inputs of this file lack descriptions: the plugins pass on those of the archive.
+WITHOUT_DESCRIPTIONS = {"gaia_dr3_aip", "kepler_k2", "ogle_ocvs", "panstarrs1_dr2", "tess", "ztf_dr24"}
+WITHOUT_UCDS = {"aavso_aid", "gaia_dr4_esac", "kepler_k2", "tess"}
 _NO_ZERO_POINTS = {
     "Zero-point flux (zp_flux) is missing, so magnitude and flux cannot be converted.",
     "Zero-point magnitude (zp_mag) is missing, so magnitude and flux cannot be converted.",
@@ -363,3 +369,13 @@ def test_issued_xml_ids_are_unique_and_every_reference_has_its_target(mission_id
         ids = Counter(element.get("ID") for element in elements if element.get("ID"))
         assert {key: count for key, count in ids.items() if count > 1} == {}, name
         assert {element.get("ref") for element in elements if element.get("ref")} <= set(ids), name
+
+
+@pytest.mark.parametrize("mission_id", sorted(set(CASES) - (WITHOUT_DESCRIPTIONS & WITHOUT_UCDS)))
+def test_every_issued_column_has_a_description_and_a_ucd(mission_id, request):
+    for name, payload in CASES[mission_id](request).items():
+        fields = parse(io.BytesIO(payload)).get_first_table().fields
+        if mission_id not in WITHOUT_DESCRIPTIONS:
+            assert [field.name for field in fields if not field.description] == [], name
+        if mission_id not in WITHOUT_UCDS:
+            assert [field.name for field in fields if not field.ucd] == [], name

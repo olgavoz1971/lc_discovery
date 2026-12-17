@@ -13,6 +13,7 @@ def test_parse_ssa_location_parenthesis_text():
     ra, dec = parse_ssa_location("(17.193708333333312, -72.11341666666681)")
     assert ra == 17.193708333333312
     assert dec == -72.11341666666681
+    assert parse_ssa_location("[346.3451680066484 47.67629184752743]") == (346.3451680066484, 47.67629184752743)
 
 
 def test_parse_ssa_location_numeric_array():

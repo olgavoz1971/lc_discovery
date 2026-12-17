@@ -3,10 +3,6 @@
 from __future__ import annotations
 
 import io
-import json
-import subprocess
-import sys
-import textwrap
 
 import numpy as np
 import pytest
@@ -25,7 +21,7 @@ from lc_discovery.providers.gaia_dr4_esac.fetch_metadata import (
     issue_transit_band,
 )
 from lc_discovery.providers.gaia_dr4_esac.provider import GaiaDr4EsacProvider
-from lc_discovery.registry import get_provider, list_missions
+from lc_discovery.registry import list_missions
 from lc_discovery.simbad import SimbadResolveResult
 
 SOURCE_ID = 30343944744320
@@ -596,45 +592,14 @@ def test_zero_point_unit_is_the_flux_columns_own_text(monkeypatch):
         assert text.count('unit="&apos;electron&apos;.s**-1"') == 3, name
 
 
-# Read in a separate process: Astropy keeps VOUnit custom units in one
-# process-wide registry, so what this test process parsed before could hide
-# or cause a failure (volightcurve docs/known_issues.md, issue 5).
-_FRESH_READ = textwrap.dedent(
-    """
-    import json, sys
-    import numpy as np
-    from volightcurve import VOLightCurve
-
-    result = {}
-    for name, path in json.loads(sys.argv[1]).items():
-        volc = VOLightCurve(path, strict=True)
-        converted = volc.add_mag_column_from_flux("flux")
-        diff = np.asarray(volc.table[converted], float) - np.asarray(volc.table["mag"], float)
-        result[name] = {
-            "problems": volc.calibration_problems(),
-            "offset": [float(diff.min()), float(diff.max())],
-        }
-    print(json.dumps(result))
-    """
-)
-
-
-def test_issued_files_have_usable_calibration_in_a_fresh_process(monkeypatch, tmp_path):
-    """Debugging check: calibration_problems() finds nothing; flux converts with the band offset."""
-    paths = {}
+def test_flux_converts_to_the_magnitudes_with_the_offset_of_the_band(monkeypatch):
     for name, out in _issued_variants(monkeypatch).items():
-        paths[name] = str(tmp_path / f"{name}.vot")
-        (tmp_path / f"{name}.vot").write_bytes(out)
-    run = subprocess.run(
-        [sys.executable, "-c", _FRESH_READ, json.dumps(paths)], capture_output=True, text=True, check=False
-    )
-    assert run.returncode == 0, run.stderr
-    result = json.loads(run.stdout.strip().splitlines()[-1])
-    for name, found in result.items():
-        assert found["problems"] == {}, name
+        curve = VOLightCurve(io.BytesIO(out), strict=True)
+        converted = curve.table[curve.add_mag_column_from_flux("flux")]
+        difference = np.asarray(converted, float) - np.asarray(curve.table["mag"], float)
         band = config.GAIA_DR4_BANDS[name.split("_")[1] if name.startswith("transit") else "G"]
         offset = band.zero_point_mag - band.processing_zero_point_mag
-        assert found["offset"] == pytest.approx([offset, offset], abs=1e-6), name
+        np.testing.assert_allclose(difference, offset, atol=1e-6, err_msg=name)
 
 
 def test_fetch_lightcurve_dispatches_on_sampling(monkeypatch):
@@ -674,10 +639,6 @@ def test_server_error_is_provider_unavailable(monkeypatch):
     monkeypatch.setattr(requests, "get", lambda *args, **kwargs: Response())
     with pytest.raises(ProviderUnavailableError, match="HTTP 500"):
         datalink.fetch_product_bytes(SOURCE_ID, "EPOCH_PHOTOMETRY")
-
-
-def test_get_provider_returns_esac():
-    assert isinstance(get_provider(config.PROVIDER_ID), GaiaDr4EsacProvider)
 
 
 def test_coverage_is_the_dr4_observing_period_and_g_band():

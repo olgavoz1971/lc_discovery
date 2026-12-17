@@ -11,7 +11,6 @@ from lc_discovery.providers.personal_ts.object_id import (
 )
 from lc_discovery.providers.personal_ts.provider import PersonalTsProvider
 from lc_discovery.providers.personal_ts.ssa_catalog import map_ssa_table_to_catalog
-from lc_discovery.registry import get_provider, list_missions
 from types import SimpleNamespace
 
 
@@ -75,23 +74,6 @@ def test_map_personal_ssa_table_includes_object_class_and_mean_mag():
     assert payload["accref"].startswith("https://skvo.science.upjs.sk/")
 
 
-def test_personal_adql_object_id_query():
-    """Direct object_id ADQL selects personal SSA columns including ssa_targclass."""
-    adql = config.adql_catalog_by_object_id("AY_Lac")
-    assert "FROM personal.ts_ssa" in adql
-    assert "object_id = 'AY_Lac'" in adql
-    assert "ssa_targclass" in adql
-
-
-def test_personal_registry_entry():
-    """Personal TS provider is registered for Discovery."""
-    mission_ids = {item.mission_id for item in list_missions()}
-    assert "personal_ts" in mission_ids
-    provider = get_provider("personal_ts")
-    assert provider.display_name == "Personal collections"
-    assert provider.is_mock is False
-
-
 def test_personal_search_catalog_by_object_id(monkeypatch):
     """Provider delegates object lookup to TAP and maps the SSA table."""
     provider = PersonalTsProvider()
@@ -107,6 +89,7 @@ def test_personal_search_catalog_by_object_id(monkeypatch):
     )
 
     catalog = provider.search_catalog(object_name="AY Lac")
+    assert "FROM personal.ts_ssa" in captured["adql"]
     assert "object_id = 'AY_Lac'" in captured["adql"]
     assert len(catalog) == 2
     assert catalog["object_class"][0] == "CV*"
@@ -114,7 +97,6 @@ def test_personal_search_catalog_by_object_id(monkeypatch):
 
 def test_personal_sets_magnitude_zero_point_for_arp_filter():
     """Personal collections set zp_mag 0 for Palomar/Arp1961.103aO_atm when the file has none."""
-    import io
 
     from lc_discovery.providers.personal_ts.fetch_metadata import enrich_votable
     from issued import load_issued
@@ -142,5 +124,3 @@ def test_personal_sets_magnitude_zero_point_for_arp_filter():
     assert float(photcal.zp_flux.value) == 2500.0
     assert volc.table.meta["name"] == "star"
     assert volc.photdms["mag_err"].photcal is photcal
-
-

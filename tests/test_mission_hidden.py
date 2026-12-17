@@ -91,19 +91,13 @@ def test_get_provider_still_returns_a_hidden_mission():
             get_visible_provider(mission_id)
 
 
-def test_descriptor_hidden_needs_a_reason():
-    with pytest.raises(ValueError, match="hidden_reason"):
-        _provider(hidden=True, hidden_reason=" ").descriptor()
-
-
-def test_descriptor_visible_must_not_give_a_reason():
-    with pytest.raises(ValueError, match="must be empty"):
-        _provider(hidden=False, hidden_reason="x").descriptor()
-
-
-def test_descriptor_hidden_must_be_bool():
-    with pytest.raises(ValueError, match="'hidden' must be a bool"):
-        _provider(hidden=1, hidden_reason="x").descriptor()
+@pytest.mark.parametrize(
+    "hidden, reason, text",
+    [(True, " ", "hidden_reason"), (False, "x", "must be empty"), (1, "x", "'hidden' must be a bool")],
+)
+def test_wrong_hidden_declaration_is_refused(hidden, reason, text):
+    with pytest.raises(ValueError, match=text):
+        _provider(hidden=hidden, hidden_reason=reason).descriptor()
 
 
 def test_descriptor_carries_hidden_fields():

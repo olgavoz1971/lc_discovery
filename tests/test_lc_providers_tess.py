@@ -11,7 +11,6 @@ import pytest
 from astropy.table import Table
 
 from lc_discovery.lc_key import decode_lc_key, encode_lc_key
-from lc_discovery.registry import get_provider, list_missions
 from lc_discovery.providers.tess import config
 from lc_discovery.providers.tess.columns import (
     is_spoc_family_flux_unit,
@@ -69,15 +68,6 @@ def test_format_sector_and_exp_cells_are_short():
     """Sector and Exp cells have no extra words or parentheses."""
     assert config.format_sector_cell(16) == "16"
     assert config.format_exp_cell(120.0) == "120s"
-
-
-def test_tess_registry_entry():
-    """TESS archive is registered for Discovery independently of Dash pages."""
-    mission_ids = {item.mission_id for item in list_missions()}
-    assert "tess" in mission_ids
-    registered = get_provider("tess")
-    assert registered.display_name == "TESS archive"
-    assert registered.is_mock is False
 
 
 def test_parse_tic_like_gaia_source_id():

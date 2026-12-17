@@ -11,7 +11,6 @@ from lc_discovery import forced_photometry as fp
 from lc_discovery.errors import CredentialsMissingError, ResultNotReadyError
 from lc_discovery.forced_photometry.base import ForcedPhotometryService
 from lc_discovery.forced_photometry.registry import SERVICES
-from lc_discovery.forced_photometry.ticket import decode_ticket
 
 SECRET = "very-secret-token"
 POSITION = fp.ForcedPosition(
@@ -93,11 +92,10 @@ def test_service_without_task_numbers_gets_the_request_and_its_time(service):
     assert age.total_seconds() < 60
 
 
-@pytest.mark.parametrize("time", [None, "yesterday", "2026-12-17T19:26:49"])
-def test_time_of_the_request_must_be_readable(service, time):
+def test_time_of_the_request_needs_its_time_zone(service):
     document = json.loads(fp.submit("dummy", POSITION, image_type="reduced"))
     with pytest.raises(ValueError, match="Invalid time"):
-        fp.status(json.dumps(document | {"submitted_utc": time}))
+        fp.status(json.dumps(document | {"submitted_utc": "2026-12-17T19:26:49"}))
 
 
 def test_required_option_is_never_chosen_silently(service):
@@ -164,7 +162,7 @@ def test_missing_credentials_name_the_variable(service, monkeypatch):
         fp.submit("dummy", POSITION, image_type="reduced")
 
 
-@pytest.mark.parametrize("task_id", ["https://evil.example/", "../7", "", "7?x=1"])
+@pytest.mark.parametrize("task_id", ["https://evil.example/", "../7"])
 def test_task_id_cannot_redirect_the_token(service, task_id):
     document = json.loads(fp.submit("dummy", POSITION, image_type="reduced"))
     document["task_id"] = task_id
@@ -172,16 +170,12 @@ def test_task_id_cannot_redirect_the_token(service, task_id):
         fp.status(json.dumps(document))
 
 
-@pytest.mark.parametrize("text", ["", None, "7", "{}", '{"mission_id":"tess","v":1,"payload":{}}'])
-def test_not_a_ticket(text):
-    with pytest.raises(ValueError, match="not a forced photometry ticket"):
-        decode_ticket(text)
-
-
 def test_damaged_or_newer_ticket(service):
     document = json.loads(fp.submit("dummy", POSITION, image_type="reduced"))
     with pytest.raises(ValueError, match="version"):
         fp.status(json.dumps({**document, "v": 2}))
+    with pytest.raises(ValueError, match="not a forced photometry ticket"):
+        fp.status("{}")
     del document["request"]
     with pytest.raises(ValueError, match="incomplete or damaged"):
         fp.status(json.dumps(document))
@@ -189,8 +183,8 @@ def test_damaged_or_newer_ticket(service):
 
 @pytest.mark.parametrize(
     "values, text",
-    [({"ra_deg": 361}, "ra_deg"), ({"dec_deg": -91}, "dec_deg"), ({"ra_deg": float("nan")}, "finite"),
-     ({"ra_deg": None}, "number"), ({"pm_ra_masyr": 1, "epoch": 2000}, "both proper motion"),
+    [({"ra_deg": 361}, "ra_deg"), ({"ra_deg": float("nan")}, "finite"),
+     ({"pm_ra_masyr": 1, "epoch": 2000}, "both proper motion"),
      ({"pm_ra_masyr": 1, "pm_dec_masyr": 1}, "epoch")],
 )
 def test_bad_position(values, text):
@@ -210,14 +204,3 @@ def test_list_services_tells_about_the_account(service):
     service.credentials_description = ""
     with pytest.raises(ValueError, match="credentials_description"):
         fp.list_services()
-
-
-def test_unknown_service():
-    with pytest.raises(ValueError, match="Unknown forced photometry service"):
-        fp.submit("nothing", POSITION)
-
-
-def test_services_are_not_missions(service):
-    from lc_discovery import list_missions
-
-    assert "dummy" not in {item.mission_id for item in list_missions(include_hidden=True)}

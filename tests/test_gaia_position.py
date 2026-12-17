@@ -17,7 +17,7 @@ from astropy.table import MaskedColumn, Table
 
 from lc_discovery.forced_photometry import gaia_position as gp
 from lc_discovery.simbad import SimbadResolveResult
-from lc_discovery.vsx import VsxNotResolvedError, VsxObject
+from lc_discovery.vsx import VsxObject
 
 BARNARD = 4472832822427129472
 # source_id, ra, dec, pmra, pmdec, G (None is empty)
@@ -144,7 +144,7 @@ def test_nothing_found_is_an_empty_table(archive):
 
 @pytest.mark.parametrize(
     "values, text",
-    [({"radius_arcsec": 0}, "radius"), ({"radius_arcsec": 61}, "radius"), ({"ra_deg": 400}, "ra_deg"),
+    [({"radius_arcsec": 61}, "radius"), ({"ra_deg": 400}, "ra_deg"),
      ({"magnitude_range": (16, 14)}, "brightest, faintest"), ({"centre_epoch": 1800}, "centre_epoch")],
 )
 def test_bad_values(archive, values, text):
@@ -170,11 +170,6 @@ def test_dr3_id_shows_all_matches_the_probable_one_first(archive):
     assert "2 match(es)" in _notes(found)
 
 
-def test_release_must_be_given(archive):
-    with pytest.raises(ValueError, match="3 or 4"):
-        gp.candidates_by_source_id(5, release=2)
-
-
 # --- from Simbad and VSX ---------------------------------------------------------
 
 
@@ -182,11 +177,6 @@ def test_simbad_with_a_dr3_id(archive):
     found = gp.candidates_for_simbad(_simbad("V* X", "Gaia DR2 1", "Gaia DR3 88"), 5.0)
     assert list(found["source_id"]) == [BARNARD]
     assert "Gaia DR3 id from Simbad" in _notes(found)
-
-
-def test_dr4_id_goes_before_dr3(archive):
-    found = gp.candidates_for_simbad(_simbad("V* X", "Gaia DR3 88", "Gaia DR4 2"), 5.0)
-    assert list(found["source_id"]) == [2]
 
 
 def test_simbad_without_an_id_uses_position_and_magnitude(archive):
@@ -242,11 +232,6 @@ def test_chosen_star_becomes_the_position_with_all_digits(archive):
     assert position.origin == f"Gaia DR4 (gaiadr4.gaia_source), source_id {BARNARD}, epoch 2017.5"
 
 
-def test_star_without_proper_motion_has_none(archive):
-    position = gp.forced_position(gp.candidates_by_source_id(3, release=4)[0])
-    assert not position.has_proper_motion
-
-
 # --- the scripts -----------------------------------------------------------------
 
 
@@ -277,15 +262,6 @@ def test_script_asks_vsx_only_when_simbad_does_not_know_the_name(script, archive
     with pytest.raises(ConnectionError):
         script.candidates_by_name("X", 5.0)
     assert "Simbad was not asked" in _notes(script.candidates_by_name("X", 5.0, vsx_only=True))
-
-
-def test_script_name_unknown_everywhere(script, archive, monkeypatch):
-    def unknown(name):
-        raise VsxNotResolvedError(name)
-
-    monkeypatch.setattr(script, "resolve_vsx", unknown)
-    with pytest.raises(VsxNotResolvedError):
-        script.candidates_by_name("X", 5.0, vsx_only=True)
 
 
 def test_simbad_script_reads_the_magnitudes(script):

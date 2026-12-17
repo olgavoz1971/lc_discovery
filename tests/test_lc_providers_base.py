@@ -4,10 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from lc_discovery.base import (
-    DEFAULT_MAX_DISCOVERY_CATALOG_ROWS,
-    DEFAULT_MAX_DISCOVERY_SEARCH_RADIUS_DEG,
-)
 from lc_discovery.providers.gaia_dr3_aip.provider import GaiaDr3AipProvider
 from lc_discovery.providers.gaia_dr3_ari.provider import GaiaDr3AriProvider
 from lc_discovery.providers.ogle_ocvs.provider import OgleOcvsProvider
@@ -17,20 +13,6 @@ from lc_discovery.catalog_schema import (
 )
 from lc_discovery.registry import PROVIDERS
 from lc_discovery.tap.adql import adql_top_limit_clause
-
-
-def test_default_max_discovery_catalog_rows():
-    """Providers inherit a default cone-search row cap of 100."""
-    provider = GaiaDr3AipProvider()
-    assert provider.max_discovery_catalog_rows() == DEFAULT_MAX_DISCOVERY_CATALOG_ROWS
-    assert DEFAULT_MAX_DISCOVERY_CATALOG_ROWS == 100
-
-
-def test_default_max_discovery_search_radius_deg():
-    """Providers inherit a default cone radius cap of one degree."""
-    provider = GaiaDr3AipProvider()
-    assert provider.max_discovery_search_radius_deg() == DEFAULT_MAX_DISCOVERY_SEARCH_RADIUS_DEG
-    assert DEFAULT_MAX_DISCOVERY_SEARCH_RADIUS_DEG == 1.0
 
 
 def test_registered_provider_search_radius_caps():
@@ -115,9 +97,3 @@ def test_gaia_ari_truncation_entity_label():
     _may_be, detail = read_discovery_truncation_meta(annotated)
     assert detail is not None
     assert "Gaia sources" in detail
-
-
-def test_gaia_aip_truncation_entity_label():
-    """Gaia@AIP uses the same source-row semantics as ARI for truncation hints."""
-    provider = GaiaDr3AipProvider()
-    assert provider.discovery_cone_limit_entity_label() == "Gaia sources"

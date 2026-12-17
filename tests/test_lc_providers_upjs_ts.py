@@ -1,12 +1,10 @@
 """Tests for the UPJŠ time-series TAP provider."""
 
-import io
 
 import numpy as np
 from astropy.table import Table
 
 from lc_discovery.lc_key import decode_lc_key
-from lc_discovery.registry import get_provider, list_missions
 from lc_discovery.providers.upjs_ts import config
 from lc_discovery.providers.upjs_ts.provider import UpjsTsProvider
 from lc_discovery.providers.upjs_ts.resolve_target import resolve_upjs_target_name
@@ -49,13 +47,6 @@ def test_map_upjs_ssa_table_uses_ssa_targname_for_object_name():
     assert catalog["object_class"][0] == "RR*"
 
 
-def test_upjs_adql_gaia_targname_query():
-    """Gaia DR3 ADQL selects on indexed ssa_targname."""
-    adql = config.adql_catalog_by_ssa_targname("Gaia DR3 1866728237239754112")
-    assert "FROM upjs_ts.ts_ssa" in adql
-    assert "ssa_targname = 'Gaia DR3 1866728237239754112'" in adql
-
-
 def test_upjs_adql_objects_simbad_case_insensitive():
     """Objects-table ADQL uses UPPER for case-insensitive Simbad matching."""
     adql = config.adql_objects_by_simbad_name("bd+76   642")
@@ -96,14 +87,6 @@ def test_resolve_upjs_target_name_uses_objects_table(monkeypatch):
     assert match.match_kind == "upjs_simbad_name"
 
 
-def test_upjs_registry_entry():
-    """UPJŠ TS provider is registered for Discovery."""
-    mission_ids = {item.mission_id for item in list_missions()}
-    assert "upjs_ts" in mission_ids
-    provider = get_provider("upjs_ts")
-    assert provider.display_name == "UPJŠ TS"
-
-
 def test_upjs_search_catalog_by_gaia_name(monkeypatch):
     """Direct Gaia DR3 labels query ts_ssa by ssa_targname."""
     provider = UpjsTsProvider()
@@ -119,6 +102,7 @@ def test_upjs_search_catalog_by_gaia_name(monkeypatch):
     )
 
     catalog = provider.search_catalog(object_name="Gaia DR3 1866728237239754112")
+    assert "FROM upjs_ts.ts_ssa" in captured["adql"]
     assert "ssa_targname = 'Gaia DR3 1866728237239754112'" in captured["adql"]
     assert len(catalog) == 2
 
@@ -182,5 +166,3 @@ def test_upjs_sets_magnitude_zero_point_for_sdss_g():
 
     volc = _parse(enrich_votable(_upjs_votable(zp_mag=None, filter_id="SLOAN/SDSS.g")))
     assert float(volc.photdms["mag"].photcal.zp_mag.value) == 0.0
-
-

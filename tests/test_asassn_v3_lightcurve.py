@@ -148,7 +148,7 @@ def test_flagged_rows_are_kept(v3):
     assert list(rows["quality_sub"][1:]) == [0, 4]
 
 
-def test_columns_have_descriptions_and_ucds(v3):
+def test_columns(v3):
     fields = read(fetch()).fields
     assert [item.name for item in fields] == [
         "bjd", "camera", "field",
@@ -157,7 +157,6 @@ def test_columns_have_descriptions_and_ucds(v3):
         "quality_sub",
         "flux_sub_ref", "flux_sub_ref_err", "mag_sub_ref", "mag_sub_ref_err", "detected_sub_ref",
     ]
-    assert all(item.description and item.ucd for item in fields)
     assert "describes only the excess" in " ".join(
         next(item for item in fields if item.name == "mag_sub").description.split()
     )

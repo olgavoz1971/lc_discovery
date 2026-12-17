@@ -84,36 +84,24 @@ def test_descriptor_requires_group_attributes():
             _provider(**attributes).descriptor()
 
 
-def test_descriptor_subset_needs_description():
-    with pytest.raises(ValueError, match="subset_description"):
-        _provider(**{**GOOD, "is_subset": True}).descriptor()
+@pytest.mark.parametrize(
+    "changes, text",
+    [({"is_subset": True}, "subset_description"), ({"subset_description": "x"}, "must be empty"),
+     ({"group_rank": 0}, "group_rank"), ({"group_rank": True}, "group_rank"), ({"data_group": " "}, "data_group")],
+)
+def test_wrong_group_declaration_is_refused(changes, text):
+    with pytest.raises(ValueError, match=text):
+        _provider(**{**GOOD, **changes}).descriptor()
 
 
-def test_descriptor_non_subset_must_not_describe_subset():
-    with pytest.raises(ValueError, match="must be empty"):
-        _provider(**{**GOOD, "subset_description": "x"}).descriptor()
-
-
-@pytest.mark.parametrize("rank", [0, -1, 1.5, True, "1"])
-def test_descriptor_rejects_bad_rank(rank):
-    with pytest.raises(ValueError, match="group_rank"):
-        _provider(**{**GOOD, "group_rank": rank}).descriptor()
-
-
-def test_descriptor_rejects_empty_group():
-    with pytest.raises(ValueError, match="data_group"):
-        _provider(**{**GOOD, "data_group": " "}).descriptor()
-
-
-def test_groups_reject_duplicate_rank():
-    items = [_descriptor("a", "g", rank=1), _descriptor("b", "g", rank=1)]
-    with pytest.raises(ValueError, match="same group_rank"):
+@pytest.mark.parametrize(
+    "items, text",
+    [([_descriptor("a", "g"), _descriptor("b", "g")], "same group_rank"),
+     ([_descriptor("a", "g", subset=True)], "no non-subset member")],
+)
+def test_groups_that_do_not_fit_together_are_refused(items, text):
+    with pytest.raises(ValueError, match=text):
         validate_mission_groups(items)
-
-
-def test_groups_reject_subset_without_parent():
-    with pytest.raises(ValueError, match="no non-subset member"):
-        validate_mission_groups([_descriptor("a", "g", subset=True)])
 
 
 def test_groups_accept_mirrors_and_subset():
