@@ -9,39 +9,11 @@ ticket never holds a credential.
 from __future__ import annotations
 
 import json
-import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 
-from lc_discovery.forced_photometry.base import ForcedPosition, ForcedRequest
+from lc_discovery.forced_photometry.base import ForcedPosition, ForcedRequest, Ticket
 
 TICKET_VERSION = 1
-_TASK_ID = re.compile(r"[A-Za-z0-9_-]+")
-
-
-@dataclass(frozen=True)
-class Ticket:
-    """Contents of a ticket.
-
-    Attributes:
-        service_id (str): Service that has the task.
-        task_id (str): Task id of that service.
-        submitted_utc (str): Time of the request, ISO 8601, UTC.
-        request (ForcedRequest): What was asked for.
-    """
-
-    service_id: str
-    task_id: str
-    submitted_utc: str
-    request: ForcedRequest
-
-    def __post_init__(self) -> None:
-        """Checks the task id.
-
-        Raises:
-            ValueError: When it has characters that could change a URL.
-        """
-        if not isinstance(self.task_id, str) or not _TASK_ID.fullmatch(self.task_id):
-            raise ValueError(f"Invalid forced photometry task id {self.task_id!r}.")
 
 
 def encode_ticket(ticket: Ticket) -> str:

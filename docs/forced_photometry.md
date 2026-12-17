@@ -45,7 +45,7 @@ for curve in fp.result(ticket).light_curves:
   epoch of the position.
 - **Required options have no default.** `submit` stops and lists the choices.
 - **Your own account.** A service with `requires_credentials` reads your token
-  from the environment variable `credentials_env`. The token is never in a
+  or password from the environment variables named in `credentials_env`. They are never in a
   ticket, a file or a message. A public application hides such services.
 
 ## The position from Gaia DR4
@@ -107,6 +107,9 @@ set its attributes, write `submit_request`, `task_status`, `task_result` and, if
 the service allows it, `delete_task`, and add it to `SERVICES` in `registry.py`.
 The issued VOTables follow [schema.md](schema.md), like those of the missions.
 
+- `task_status`, `task_result` and `delete_task` get the whole ticket. A service that gives no task
+  number returns `None` from `submit_request`, and its plugin finds the task by the request and its time.
+- When credentials are part of an address, keep that address out of messages and logs.
 - The task id must not be a URL: build the address in the plugin, so that a
   changed ticket cannot send the token to another server.
 - Always send a start time when the caller gives none, if the service has its

@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import math
 import os
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import Enum
 
 from lc_discovery.errors import CredentialsMissingError
+
+_TASK_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
 def _finite(name: str, value) -> float:
@@ -140,6 +144,42 @@ class ForcedRequest:
             raise ValueError("time_start_mjd must be earlier than time_end_mjd.")
 
 
+@dataclass(frozen=True)
+class Ticket:
+    """Contents of a ticket: everything that is known about one task.
+
+    Attributes:
+        service_id (str): Service that has the task.
+        task_id (str or None): Task id of that service; ``None`` when the service gives
+            none. Its plugin then finds the task by the request.
+        submitted_utc (str): Time of the request, ISO 8601 with a time zone.
+        request (ForcedRequest): What was asked for.
+    """
+
+    service_id: str
+    task_id: str | None
+    submitted_utc: str
+    request: ForcedRequest
+
+    def __post_init__(self) -> None:
+        """Checks the task id and the time.
+
+        Raises:
+            ValueError: When the task id has characters that could change a URL, or the time
+                cannot be read.
+        """
+        if self.task_id is not None and (
+            not isinstance(self.task_id, str) or not _TASK_ID.fullmatch(self.task_id)
+        ):
+            raise ValueError(f"Invalid forced photometry task id {self.task_id!r}.")
+        try:
+            known = datetime.fromisoformat(self.submitted_utc).tzinfo is not None
+        except (TypeError, ValueError):
+            known = False
+        if not known:
+            raise ValueError(f"Invalid time of a forced photometry request {self.submitted_utc!r}.")
+
+
 class TaskState(str, Enum):
     """State of a forced photometry task."""
 
@@ -197,7 +237,7 @@ class ServiceDescriptor:
     options: tuple[ServiceOption, ...]
     supports_delete: bool
     requires_credentials: bool
-    credentials_env: str
+    credentials_env: tuple[str, ...]
     credentials_description: str
 
 
@@ -215,11 +255,11 @@ class ForcedPhotometryService(ABC):
     service_url: str
     supports_delete: bool
     requires_credentials: bool
-    credentials_env: str = ""  # environment variable with the caller's own token
-    credentials_description: str = ""  # how the caller gets it
+    credentials_env: tuple[str, ...] = ()  # environment variables with the caller's own credentials
+    credentials_description: str = ""  # how the caller gets them
 
     @abstractmethod
-    def submit_request(self, request: ForcedRequest) -> str:
+    def submit_request(self, request: ForcedRequest) -> str | None:
         """Sends one request to the service.
 
         Args:
@@ -228,17 +268,17 @@ class ForcedPhotometryService(ABC):
                 the service has its own shorter default.
 
         Returns:
-            str: Task id of the service. Letters, digits, ``-`` and ``_``
-            only. Never a URL (the token must not be sent to an address that
+            str or None: Task id of the service, ``None`` when it gives none. Letters,
+            digits, ``-`` and ``_`` only. Never a URL (the token must not be sent to an address that
             comes from a ticket) and never a credential.
         """
 
     @abstractmethod
-    def task_status(self, task_id: str) -> TaskStatus:
+    def task_status(self, ticket: Ticket) -> TaskStatus:
         """Asks the service for the state of one task.
 
         Args:
-            task_id (str): Task id from ``submit_request``.
+            ticket (Ticket): The task and what was asked for.
 
         Returns:
             TaskStatus: State. ``UNKNOWN`` when the service does not know the
@@ -246,44 +286,45 @@ class ForcedPhotometryService(ABC):
         """
 
     @abstractmethod
-    def task_result(self, task_id: str, request: ForcedRequest) -> ForcedResult:
+    def task_result(self, ticket: Ticket) -> ForcedResult:
         """Downloads the result of a finished task.
 
         Args:
-            task_id (str): Task id from ``submit_request``.
-            request (ForcedRequest): The request, so that the issued files can
-                say what was asked for.
+            ticket (Ticket): The task and what was asked for.
 
         Returns:
             ForcedResult: One VOTable per filter.
         """
 
-    def delete_task(self, task_id: str) -> None:
+    def delete_task(self, ticket: Ticket) -> None:
         """Deletes one task at the service, if ``supports_delete``.
 
         Args:
-            task_id (str): Task id from ``submit_request``.
+            ticket (Ticket): The task and what was asked for.
         """
         raise NotImplementedError
 
-    def credentials(self) -> str:
+    def credentials(self) -> dict[str, str]:
         """Reads the caller's credentials from the environment.
 
         Returns:
-            str: Value of ``credentials_env``. Never log it or put it in a
-            message.
+            dict[str, str]: Values by the names in ``credentials_env``. Never log
+            them or put them in a message. An address that holds one must not be shown
+            either.
 
         Raises:
-            CredentialsMissingError: When the variable is not set or empty.
+            CredentialsMissingError: When a variable is not set or empty; all of these
+                are named.
         """
-        value = os.environ.get(self.credentials_env, "").strip()
-        if not value:
+        values = {name: os.environ.get(name, "").strip() for name in self.credentials_env}
+        missing = [name for name, value in values.items() if not value]
+        if missing:
             raise CredentialsMissingError(
-                f"{self.display_name}: set the environment variable "
-                f"{self.credentials_env}. {self.credentials_description}",
+                f"{self.display_name}: set the environment variable(s) "
+                f"{', '.join(missing)}. {self.credentials_description}",
                 url=self.service_url,
             )
-        return value
+        return values
 
     def check_options(self, options: dict) -> dict[str, str]:
         """Checks the options of the caller against the declared ones.
@@ -327,7 +368,7 @@ class ForcedPhotometryService(ABC):
 
         Raises:
             ValueError: When a service that needs an account does not say
-                which variable to set and how to get the credentials.
+                which variables to set and how to get the credentials.
         """
         if self.requires_credentials and not (
             self.credentials_env and self.credentials_description

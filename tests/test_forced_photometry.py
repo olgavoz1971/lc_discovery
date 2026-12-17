@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 
 import pytest
 
@@ -32,7 +33,7 @@ class _Service(ForcedPhotometryService):
     service_url = "https://example.org/"
     supports_delete = True
     requires_credentials = True
-    credentials_env = "DUMMY_TOKEN"
+    credentials_env = ("DUMMY_TOKEN", "DUMMY_MAIL")
     credentials_description = "Get it from the dummy page."
 
     def __init__(self):
@@ -45,15 +46,16 @@ class _Service(ForcedPhotometryService):
         self.sent.append(request)
         return self.task_id
 
-    def task_status(self, task_id):
+    def task_status(self, ticket):
+        self.asked = ticket
         return fp.TaskStatus(self.state, "Place 3 in the queue.")
 
-    def task_result(self, task_id, request):
-        self.seen = (task_id, request)
+    def task_result(self, ticket):
+        self.seen = (ticket.task_id, ticket.request)
         return self.answer
 
-    def delete_task(self, task_id):
-        self.deleted.append(task_id)
+    def delete_task(self, ticket):
+        self.deleted.append(ticket.task_id)
 
 
 @pytest.fixture
@@ -62,6 +64,7 @@ def service(monkeypatch):
     item = _Service()
     monkeypatch.setitem(SERVICES, "dummy", item)
     monkeypatch.setenv("DUMMY_TOKEN", SECRET)
+    monkeypatch.setenv("DUMMY_MAIL", "me@example.org")
     return item
 
 
@@ -76,7 +79,25 @@ def test_ticket_carries_the_whole_request_to_the_result(service):
 
 
 def test_ticket_holds_no_credential(service):
-    assert SECRET not in fp.submit("dummy", POSITION, image_type="reduced")
+    ticket = fp.submit("dummy", POSITION, image_type="reduced")
+    assert SECRET not in ticket and "me@example.org" not in ticket
+
+
+def test_service_without_task_numbers_gets_the_request_and_its_time(service):
+    service.task_id = None
+    ticket = fp.submit("dummy", POSITION, time_start_mjd=58000, image_type="reduced")
+    fp.status(ticket)
+    assert service.asked.task_id is None
+    assert service.asked.request == service.sent[0]
+    age = datetime.now(timezone.utc) - datetime.fromisoformat(service.asked.submitted_utc)
+    assert age.total_seconds() < 60
+
+
+@pytest.mark.parametrize("time", [None, "yesterday", "2026-12-17T19:26:49"])
+def test_time_of_the_request_must_be_readable(service, time):
+    document = json.loads(fp.submit("dummy", POSITION, image_type="reduced"))
+    with pytest.raises(ValueError, match="Invalid time"):
+        fp.status(json.dumps(document | {"submitted_utc": time}))
 
 
 def test_required_option_is_never_chosen_silently(service):
@@ -136,7 +157,10 @@ def test_delete_only_where_supported(service):
 
 def test_missing_credentials_name_the_variable(service, monkeypatch):
     monkeypatch.delenv("DUMMY_TOKEN")
-    with pytest.raises(CredentialsMissingError, match="DUMMY_TOKEN. Get it from"):
+    with pytest.raises(CredentialsMissingError, match=r"\(s\) DUMMY_TOKEN. Get it from"):
+        fp.submit("dummy", POSITION, image_type="reduced")
+    monkeypatch.setenv("DUMMY_MAIL", " ")
+    with pytest.raises(CredentialsMissingError, match="DUMMY_TOKEN, DUMMY_MAIL"):
         fp.submit("dummy", POSITION, image_type="reduced")
 
 
@@ -182,7 +206,7 @@ def test_empty_time_range(service):
 def test_list_services_tells_about_the_account(service):
     described = {item.service_id: item for item in fp.list_services()}["dummy"]
     assert described.requires_credentials
-    assert described.credentials_env == "DUMMY_TOKEN"
+    assert described.credentials_env == ("DUMMY_TOKEN", "DUMMY_MAIL")
     service.credentials_description = ""
     with pytest.raises(ValueError, match="credentials_description"):
         fp.list_services()

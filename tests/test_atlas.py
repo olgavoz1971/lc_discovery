@@ -6,6 +6,7 @@ history), AA And (saturated) on reduced and on difference images.
 
 from __future__ import annotations
 
+import json
 import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
@@ -215,6 +216,15 @@ def test_token_is_sent_only_to_atlas(server, url):
         fp.result(ticket)
 
 
+def test_ticket_without_a_number_is_refused(server):
+    document = json.loads(fp.submit("atlas", BT_COM, image_type="reduced"))
+    ticket = json.dumps(document | {"task_id": None})
+    for call in (fp.status, fp.result, fp.delete):
+        with pytest.raises(ValueError, match="no task number"):
+            call(ticket)
+    assert len(server.calls) == 1
+
+
 def test_delete_is_only_done_when_asked(server):
     ticket = fp.submit("atlas", BT_COM, image_type="reduced")
     fp.result(ticket)
@@ -374,4 +384,4 @@ def test_unreadable_result_is_an_error(server, change):
 
 def test_atlas_is_listed_and_needs_an_account():
     atlas = {item.service_id: item for item in fp.list_services()}["atlas"]
-    assert atlas.requires_credentials and atlas.credentials_env == "ATLAS_TOKEN"
+    assert atlas.requires_credentials and atlas.credentials_env == ("ATLAS_TOKEN",)

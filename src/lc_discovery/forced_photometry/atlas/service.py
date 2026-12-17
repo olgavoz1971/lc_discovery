@@ -13,6 +13,7 @@ from lc_discovery.forced_photometry.base import (
     ServiceOption,
     TaskState,
     TaskStatus,
+    Ticket,
 )
 
 
@@ -40,7 +41,7 @@ class AtlasService(ForcedPhotometryService):
     service_url = f"{config.BASE_URL}/"
     supports_delete = True
     requires_credentials = True
-    credentials_env = "ATLAS_TOKEN"
+    credentials_env = ("ATLAS_TOKEN",)
     credentials_description = (
         f"Register at {config.BASE_URL}/ (one account per person) and copy your token from "
         f"{config.BASE_URL}/apitoken/."
@@ -69,16 +70,16 @@ class AtlasService(ForcedPhotometryService):
             fields["radec_epoch_year"] = f"{position.epoch:.1f}"
             fields["propermotion_ra"] = position.pm_ra_masyr
             fields["propermotion_dec"] = position.pm_dec_masyr
-        return client.send_task(fields, self.credentials())
+        return client.send_task(fields, self._token())
 
-    def task_status(self, task_id: str) -> TaskStatus:
+    def task_status(self, ticket: Ticket) -> TaskStatus:
         """Asks for the state of a task. See the base class."""
-        return _status(client.read_task(task_id, self.credentials()))
+        return _status(client.read_task(_number(ticket), self._token()))
 
-    def task_result(self, task_id: str, request: ForcedRequest) -> ForcedResult:
+    def task_result(self, ticket: Ticket) -> ForcedResult:
         """Downloads the result and writes one VOTable per filter. See the base class."""
-        token = self.credentials()
-        task = client.read_task(task_id, token)
+        token, request = self._token(), ticket.request
+        task = client.read_task(_number(ticket), token)
         state = _status(task)
         if state.state is not TaskState.FINISHED:
             raise ValueError(f"{self.display_name}: no result, the task is {state.state.value}.")
@@ -104,9 +105,30 @@ class AtlasService(ForcedPhotometryService):
         curves = tuple(issue_votable(code, rows[rows["F"] == code], request) for code in order)
         return ForcedResult(curves, tuple(notes))
 
-    def delete_task(self, task_id: str) -> None:
+    def delete_task(self, ticket: Ticket) -> None:
         """Deletes a task at the server. See the base class."""
-        client.delete_task(task_id, self.credentials())
+        client.delete_task(_number(ticket), self._token())
+
+    def _token(self) -> str:
+        """Returns the token of the caller."""
+        return self.credentials()["ATLAS_TOKEN"]
+
+
+def _number(ticket: Ticket) -> str:
+    """Returns the task number, which every task of ATLAS has.
+
+    Args:
+        ticket (Ticket): Contents of the ticket.
+
+    Returns:
+        str: Number of the task.
+
+    Raises:
+        ValueError: When the ticket has none.
+    """
+    if not ticket.task_id:
+        raise ValueError(f"{config.DISPLAY_NAME}: the ticket has no task number.")
+    return ticket.task_id
 
 
 def _status(task: dict | None) -> TaskStatus:

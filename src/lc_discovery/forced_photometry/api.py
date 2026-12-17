@@ -12,9 +12,10 @@ from lc_discovery.forced_photometry.base import (
     ServiceDescriptor,
     TaskState,
     TaskStatus,
+    Ticket,
 )
 from lc_discovery.forced_photometry.registry import SERVICES, get_service
-from lc_discovery.forced_photometry.ticket import Ticket, decode_ticket, encode_ticket
+from lc_discovery.forced_photometry.ticket import decode_ticket, encode_ticket
 
 
 def list_services() -> list[ServiceDescriptor]:
@@ -82,7 +83,7 @@ def status(ticket: str) -> TaskStatus:
         ValueError: When the ticket is not valid or the service does not answer.
     """
     contents = decode_ticket(ticket)
-    return get_service(contents.service_id).task_status(contents.task_id)
+    return get_service(contents.service_id).task_status(contents)
 
 
 def result(ticket: str) -> ForcedResult:
@@ -101,14 +102,14 @@ def result(ticket: str) -> ForcedResult:
     """
     contents = decode_ticket(ticket)
     service = get_service(contents.service_id)
-    current = service.task_status(contents.task_id)
+    current = service.task_status(contents)
     if current.state is not TaskState.FINISHED:
         detail = f" {current.message}" if current.message else ""
         text = f"{service.display_name}: no result, the task is {current.state.value}.{detail}"
         if current.state in (TaskState.WAITING, TaskState.RUNNING):
             raise ResultNotReadyError(f"{text} Ask again later.")
         raise ValueError(text)
-    answer = service.task_result(contents.task_id, contents.request)
+    answer = service.task_result(contents)
     if not answer.light_curves and not answer.notes:
         raise ValueError(f"{service.display_name}: empty result without an explanation.")
     return answer
@@ -127,4 +128,4 @@ def delete(ticket: str) -> None:
     service = get_service(contents.service_id)
     if not service.supports_delete:
         raise ValueError(f"{service.display_name}: tasks cannot be deleted.")
-    service.delete_task(contents.task_id)
+    service.delete_task(contents)
