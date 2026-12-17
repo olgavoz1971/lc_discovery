@@ -170,6 +170,13 @@ Only missions with `supports_cache_purge` keep a local product cache (today
 it raises `ValueError`. `fetch(lc_key, force_refresh=True)` is purge and
 download in one call.
 
+### Forced photometry: `lc_discovery.forced_photometry`
+
+For services that measure a position on request and answer later. Separate calls
+(`list_services`, `submit`, `status`, `result`, `delete`) and a separate list of
+services. See [docs/forced_photometry.md](docs/forced_photometry.md). The only
+service today is [ATLAS](docs/providers/atlas.md), which needs your own account.
+
 ### VSX lookups: `lc_discovery.vsx`
 
 A host application may ask the AAVSO VSX index directly, outside the mission

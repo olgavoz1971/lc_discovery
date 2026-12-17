@@ -246,8 +246,14 @@ Open: the same letter asks about the time, the flags, the citation, a column for
 table, the colour correction, the fixed positions of fast stars, the false bright points and a sky map. After the
 answer: replace the "unknown" texts in the VOTable and section 4 of the page.
 
-**Skipped for now:** BGDS, APPLAUSE, DASCH. **Later:** ATLAS (needs an API key
-and has a long queue).
+**Skipped for now:** BGDS, APPLAUSE, DASCH.
+
+**7. ATLAS** (forced photometry on request, not a mission)
+
+Done on 2026-12-17: the service `atlas`, see `docs/forced_photometry.md` and `docs/providers/atlas.md`.
+
+Open: a helper that finds the precise position and proper motion in Gaia DR4 and lets the caller choose.
+ZTF has a similar service; the same interface can be used.
 
 ### Found on the way
 

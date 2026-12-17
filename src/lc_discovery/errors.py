@@ -59,3 +59,22 @@ class ProviderResponseFormatError(LcDiscoveryError):
     For example an HTML maintenance page served with an HTTP 200 status
     instead of a VOTable.
     """
+
+
+class CredentialsMissingError(LcDiscoveryError):
+    """The service needs a user account and the caller gave no credentials.
+
+    The message names the environment variable to set. Retrying without it
+    will not help.
+    """
+
+
+class CredentialsRejectedError(LcDiscoveryError):
+    """The service refused the caller's credentials (wrong, expired or banned)."""
+
+
+class ResultNotReadyError(ValueError):
+    """The result of a forced photometry task was asked for before it was finished.
+
+    Not a failure of the task: ask for the status again later.
+    """

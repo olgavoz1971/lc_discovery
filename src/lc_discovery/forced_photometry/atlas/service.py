@@ -1,0 +1,142 @@
+"""Plugin for the ATLAS forced photometry server."""
+
+from __future__ import annotations
+
+from lc_discovery.errors import ProviderResponseFormatError
+from lc_discovery.forced_photometry.atlas import client, config
+from lc_discovery.forced_photometry.atlas.table import parse_result
+from lc_discovery.forced_photometry.atlas.votable import filter_of, issue_votable
+from lc_discovery.forced_photometry.base import (
+    ForcedPhotometryService,
+    ForcedRequest,
+    ForcedResult,
+    ServiceOption,
+    TaskState,
+    TaskStatus,
+)
+
+
+class AtlasService(ForcedPhotometryService):
+    """ATLAS: forced photometry in all filters at a position."""
+
+    service_id = "atlas"
+    display_name = config.DISPLAY_NAME
+    description = (
+        "Forced photometry on the images of ATLAS (Asteroid Terrestrial-impact Last Alert System) at "
+        "any position, since 2015, in the broad filters cyan and orange. The answer takes minutes to "
+        "hours. Stars brighter than about magnitude 11 are saturated. Reference: Tonry et al. 2018, "
+        "PASP 130, 064505."
+    )
+    options = (
+        ServiceOption(
+            name="image_type",
+            description="reduced: total flux of the star on the original images, the usual choice for a "
+            "variable star. difference: flux change since a reference image, the usual choice for a "
+            "transient or a star in a crowded field.",
+            choices=("reduced", "difference"),
+            required=True,
+        ),
+    )
+    service_url = f"{config.BASE_URL}/"
+    supports_delete = True
+    requires_credentials = True
+    credentials_env = "ATLAS_TOKEN"
+    credentials_description = (
+        f"Register at {config.BASE_URL}/ (one account per person) and copy your token from "
+        f"{config.BASE_URL}/apitoken/."
+    )
+
+    def submit_request(self, request: ForcedRequest) -> str:
+        """Sends one task. See the base class."""
+        position = request.position
+        start = request.time_start_mjd
+        fields = {
+            "ra": position.ra_deg,
+            "dec": position.dec_deg,
+            "use_reduced": request.options["image_type"] == "reduced",
+            "send_email": False,
+            "mjd_min": config.WHOLE_HISTORY_MJD if start is None else start,
+        }
+        if request.time_end_mjd is not None:
+            fields["mjd_max"] = request.time_end_mjd
+        if position.has_proper_motion:
+            if round(position.epoch, 1) != position.epoch:
+                raise ValueError(
+                    f"{self.display_name}: ATLAS takes the epoch with one decimal, and "
+                    f"{position.epoch} would be rounded. Give the position at such an epoch, for example "
+                    "2000.0."
+                )
+            fields["radec_epoch_year"] = f"{position.epoch:.1f}"
+            fields["propermotion_ra"] = position.pm_ra_masyr
+            fields["propermotion_dec"] = position.pm_dec_masyr
+        return client.send_task(fields, self.credentials())
+
+    def task_status(self, task_id: str) -> TaskStatus:
+        """Asks for the state of a task. See the base class."""
+        return _status(client.read_task(task_id, self.credentials()))
+
+    def task_result(self, task_id: str, request: ForcedRequest) -> ForcedResult:
+        """Downloads the result and writes one VOTable per filter. See the base class."""
+        token = self.credentials()
+        task = client.read_task(task_id, token)
+        state = _status(task)
+        if state.state is not TaskState.FINISHED:
+            raise ValueError(f"{self.display_name}: no result, the task is {state.state.value}.")
+        if task.get("error_msg"):  # only NO_DATA_MESSAGE gets here
+            return ForcedResult((), (state.message,))
+        rows = parse_result(client.read_result(task["result_url"], token), task["result_url"])
+        if not len(rows):
+            raise ProviderResponseFormatError(
+                f"{self.display_name}: the result has no rows.", url=task["result_url"]
+            )
+        present = dict.fromkeys(str(code) for code in rows["F"])
+        order = sorted(present, key=lambda code: (list(config.FILTERS) + [code]).index(code))
+        notes = [
+            f"No points in the filter {filter_of(code).name}."
+            for code in config.MAIN_FILTERS
+            if code not in present
+        ]
+        notes += [
+            f"lc_discovery does not know the ATLAS filter {code}; its file has no filter identifier."
+            for code in order
+            if code not in config.FILTERS
+        ]
+        curves = tuple(issue_votable(code, rows[rows["F"] == code], request) for code in order)
+        return ForcedResult(curves, tuple(notes))
+
+    def delete_task(self, task_id: str) -> None:
+        """Deletes a task at the server. See the base class."""
+        client.delete_task(task_id, self.credentials())
+
+
+def _status(task: dict | None) -> TaskStatus:
+    """Translates the fields of the server.
+
+    Args:
+        task (dict or None): Answer of ``client.read_task``.
+
+    Returns:
+        TaskStatus: State and message.
+    """
+    if task is None:
+        return TaskStatus(TaskState.UNKNOWN, "ATLAS has no such task; perhaps it was deleted.")
+    error = task.get("error_msg")
+    if task.get("finishtimestamp"):
+        if error == config.NO_DATA_MESSAGE:
+            return TaskStatus(
+                TaskState.FINISHED, "ATLAS has no data at this position and time (No data returned)."
+            )
+        if error:
+            return TaskStatus(TaskState.FAILED, str(error))
+        if not task.get("result_url"):
+            return TaskStatus(TaskState.FAILED, "ATLAS finished the task but has no result file.")
+        return TaskStatus(TaskState.FINISHED, f"Finished at {task['finishtimestamp']}.")
+    if task.get("starttimestamp"):
+        return TaskStatus(TaskState.RUNNING, f"Started at {task['starttimestamp']}.")
+    place = task.get("queuepos")
+    return TaskStatus(
+        TaskState.WAITING,
+        "" if place is None
+        else f"ATLAS gives queue position {place}; this can change quickly and does not tell the "
+        "waiting time.",
+    )
