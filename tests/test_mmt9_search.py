@@ -61,7 +61,7 @@ def test_one_row_for_each_star(mmt_archive):
     assert list(rows["n_points"]) == [2, 1] and rows["distance_arcsec"][1] == pytest.approx(20.0, abs=0.01)
     assert rows["mag"][0] == pytest.approx(10.8)
     assert (rows["t_min"][0], rows["t_max"][0]) == (57000.5, 58000.5)
-    assert set(rows["filter_identifier"]) == {"Generic/Johnson.V"}
+    assert set(rows["filter_name"]) == {"Clear"} and set(rows["filter_identifier"]) == {""}
     ra, dec, catalogued = read_key_payload(decode_lc_key(rows["lc_key"][1])["payload"])
     assert (ra, catalogued) == (pytest.approx(RA), True) and dec == pytest.approx(DEC + 20 / 3600, abs=1e-6)
     assert "leaves the aperture" in rows["provider_note"][0]

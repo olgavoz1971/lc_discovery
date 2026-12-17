@@ -16,6 +16,8 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -281,6 +283,11 @@ WITHOUT_ZERO_POINTS = {
     ("tess", "TASOC"): "docs/providers/tess.md, 3.1",
     ("tess", "GSFC-ELEANOR-LITE"): "docs/providers/tess.md, 3.1",
 }
+# The same for single columns of a light curve whose other columns do have zero points.
+COLUMNS_WITHOUT_ZERO_POINTS = {
+    ("mmt9", "mag"): "docs/providers/mmt9.md, 5",
+    ("mmt9", "mag_err"): "docs/providers/mmt9.md, 5",
+}
 _NO_ZERO_POINTS = {
     "Zero-point flux (zp_flux) is missing, so magnitude and flux cannot be converted.",
     "Zero-point magnitude (zp_mag) is missing, so magnitude and flux cannot be converted.",
@@ -332,7 +339,13 @@ def test_issued_calibration_has_no_problems(mission_id, request, tmp_path):
     problems = {}
     for name, result in found.items():
         expected = any(mission_id == plugin and name.startswith(start) for plugin, start in WITHOUT_ZERO_POINTS)
-        problems[name] = _unexpected(result["problems"]) if expected else result["problems"]
+        known = {
+            column: texts
+            for column, texts in result["problems"].items()
+            if expected or (mission_id, column) in COLUMNS_WITHOUT_ZERO_POINTS
+        }
+        others = {column: texts for column, texts in result["problems"].items() if column not in known}
+        problems[name] = others | (_unexpected(known) if known or expected else {})
     assert {name: texts for name, texts in problems.items() if texts} == {}
     ambiguous = {
         (name, column): link
@@ -341,3 +354,12 @@ def test_issued_calibration_has_no_problems(mission_id, request, tmp_path):
         if link[1] == "ambiguous"
     }
     assert ambiguous == {}
+
+
+@pytest.mark.parametrize("mission_id", sorted(CASES))
+def test_issued_xml_ids_are_unique_and_every_reference_has_its_target(mission_id, request):
+    for name, payload in CASES[mission_id](request).items():
+        elements = list(ET.fromstring(payload).iter())
+        ids = Counter(element.get("ID") for element in elements if element.get("ID"))
+        assert {key: count for key, count in ids.items() if count > 1} == {}, name
+        assert {element.get("ref") for element in elements if element.get("ref")} <= set(ids), name

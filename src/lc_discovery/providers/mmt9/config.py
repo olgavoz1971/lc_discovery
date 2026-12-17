@@ -24,7 +24,11 @@ SAME_STAR_ARCSEC = 2.0
 # are collected around the searched position; 15 arcsec is the default radius of the archive.
 UNCATALOGUED_RADIUS_ARCSEC = 15.0
 
-# "The resulting magnitudes are in the Johnson V system, as the Clear band is closest to it."
+# The archive has two magnitudes. "The stored magnitude has the zero point applied but not the color
+# term": Mag is in white light (the archive calls it the Clear filter), not in V. MagCalib has the
+# colour term too: "The resulting magnitudes are in the Johnson V system, as the Clear band is
+# closest to it." Which V curve is meant is asked in the letter to the author.
+CLEAR_NAME = "Clear"
 FILTER_NAME = "V"
 FILTER_IDENTIFIER = "Generic/Johnson.V"
 # SVO Filter Profile Service, Generic/Johnson.V (2026-12-16). Our choice: the archive gives no

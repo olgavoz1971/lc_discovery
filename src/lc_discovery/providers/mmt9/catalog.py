@@ -67,8 +67,8 @@ def catalog_from_stars(stars: list[MmtStar]) -> Table:
                 "ra_deg": star.ra_deg,
                 "dec_deg": star.dec_deg,
                 "object_name": f"MMT-9 {place}" if star.catalogued else f"not in catalogue, {place}",
-                "filter_name": config.FILTER_NAME,
-                "filter_identifier": config.FILTER_IDENTIFIER,
+                "filter_name": config.CLEAR_NAME,
+                "filter_identifier": "",
                 "lc_key": encode_lc_key(
                     config.PROVIDER_ID,
                     {"ra": star.ra_deg, "dec": star.dec_deg, "catalogued": star.catalogued},

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 from astropy.table import Table
 
@@ -17,6 +19,8 @@ COLUMNS = (
 )  # fmt: skip
 _TEXT = ("Date", "Time")
 _WHOLE = ("Channel", "Flags", "Cat", "Nstars")
+# First line of the page: "# MagCalib = Mag + (B-V)*ColorTerm with B-V = 0.2674"
+_COLOUR = re.compile(r"^#\s*MagCalib = Mag \+ \(B-V\)\*ColorTerm with B-V = (\S+)\s*$", re.MULTILINE)
 
 
 def read_text_table(text: str, *, url: str) -> Table:
@@ -27,7 +31,8 @@ def read_text_table(text: str, *, url: str) -> Table:
         url (str): Its address, for error messages.
 
     Returns:
-        astropy.table.Table: All rows and columns of the archive; possibly empty.
+        astropy.table.Table: All rows and columns of the archive; possibly empty. ``meta["b_v"]`` is
+        the B-V that the archive used for ``MagCalib``.
 
     Raises:
         ProviderResponseFormatError: The page has an unexpected form.
@@ -36,11 +41,14 @@ def read_text_table(text: str, *, url: str) -> Table:
         lines = [line for line in text.splitlines() if line.strip()]
         if not any(tuple(line[1:].split()) == COLUMNS for line in lines if line.startswith("#")):
             raise ValueError("no line with the known column names")
+        colour = _COLOUR.search(text)
+        if colour is None:
+            raise ValueError("no line with the B-V of MagCalib")
         rows = [line.split() for line in lines if not line.startswith("#")]
         if any(len(row) != len(COLUMNS) for row in rows):
             raise ValueError("a row with a wrong number of columns")
         values = list(zip(*rows, strict=True)) if rows else [()] * len(COLUMNS)
-        table = Table()
+        table = Table(meta={"b_v": float(colour[1])})
         for name, column in zip(COLUMNS, values, strict=True):
             kind = str if name in _TEXT else np.int64 if name in _WHOLE else float
             table[name] = np.array(column, dtype=kind)

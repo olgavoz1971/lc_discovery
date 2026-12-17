@@ -355,6 +355,17 @@ Package: `src/lc_discovery/providers/hipparcos/` (`HipparcosProvider`, id `hippa
 | Fetch | All transits from ESA's page of the star, values unchanged; `is_accepted` is added. `lc_key`: `hip`, `ra`, `dec` |
 | Cache | None |
 
+### MMT-9 adapter
+
+Package: `src/lc_discovery/providers/mmt9/` (`Mmt9Provider`, id `mmt9`).
+
+| Area | Behaviour |
+|------|-----------|
+| Discovery | By position only; the archive has no star list, so the stars are found in the downloaded measurements. One row for each star, and one for all objects that are not in the archive's catalogue; no time filter. See [mmt9.md](providers/mmt9.md) |
+| Truncation | The nearest 100 stars are listed |
+| Fetch | Two text tables, all measurements and the good ones; only the good ones are issued, values unchanged. `lc_key`: `ra`, `dec`, `catalogued` |
+| Cache | None |
+
 ### NGTS adapter
 
 Package: `src/lc_discovery/providers/ngts_dr2/` (`NgtsDr2Provider`, id `ngts_dr2`).

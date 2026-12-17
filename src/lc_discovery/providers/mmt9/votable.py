@@ -1,8 +1,8 @@
 """VOTable of one MMT-9 light curve.
 
 The measurements that pass the quality cuts of the archive are issued with unchanged values; the
-document says how many were left out and gives the address of the full table. The magnitude is the
-one without a colour correction. What the archive does not tell is named as unknown.
+document says how many were left out and gives the address of the full table. Both magnitudes of the
+archive are issued, each with its own calibration. What the archive does not tell is named as unknown.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ UNKNOWNS = (
     "(b) whether the time is the start or the middle of the exposure; "
     "(c) whether it has a heliocentric or barycentric correction; "
     "(d) the exposure time of each measurement; the first page says mostly 20 to 60 s; "
-    "(e) the zero point in Jy; "
+    "(e) the response in white light, which V curve mag_calib refers to, and any zero point in Jy; "
     "(f) the meaning of the numbers in the column flags."
 )
 _FIXED = (
@@ -50,18 +50,36 @@ WARNINGS = (
     "(3) Precision: \"A single measurement does not get more accurate than roughly 0.02 mag\" "
     f"({_HELP}). For AA And (V = 10.8) lc_discovery found a scatter of 0.048 mag around the folded "
     "light curve, 2.2 times the errors in mag_err (2026-12-16). "
-    "(4) Colour: mag has no colour correction. The archive corrects it by mag + (B-V) * color_term; "
-    "do this with the known B-V of the star. The archive's own light curves use a B-V fitted to the "
-    "light curve, which can be wrong: 1.03 for RR Lyr, 0.435 in the Hipparcos Catalogue. "
-    "(5) Channels: the nine cameras can differ; for AA And by up to 0.03 mag. Compare them with the "
+    "(4) Colour: mag is in white light, not in V; its zero point is set by V, so it equals V only for a "
+    "star with B-V = 0. mag_calib is the magnitude corrected by the archive: mag + (B-V) * color_term. "
+    "The archive fits this B-V to the light curve itself (PARAM b_v_used), and it can be wrong: 1.03 for "
+    "RR Lyr (0.435 in the Hipparcos Catalogue), 46.9 for a star in M67. Compare it with the known B-V "
+    "of the star before you use mag_calib; with the known B-V, correct mag yourself. "
+    "(5) Channels: the nine cameras can differ; for AA And by up to 0.04 mag. Compare them with the "
     "column channel. "
     "(6) False points: a star with only a few measurements can have false ones that pass the quality "
     "cuts. Seen in M67: a star of G = 12.6 with 15 good points and a median of 6.3 mag."
 )
 
 
-def _calibration() -> PhotDM:
-    """Builds the calibration of the magnitude and its error."""
+def _white_light_calibration() -> PhotDM:
+    """Builds the calibration of ``mag``: white light, no zero point in Jy is known."""
+    return PhotDM(
+        photcal=PhotCal(
+            description=(
+                "Calibration of mag and mag_err. White light, without a filter (the archive calls it "
+                "Clear). Each image has a zero point from Gaia DR3 synthetic photometry in V; the archive: "
+                "\"The stored magnitude has the zero point applied but not the color term\" "
+                f"({_HELP}). So mag is not a magnitude in V. The response in white light, the zero point in Jy "
+                "and the magnitude system are not given by the archive; none is written."
+            )
+        ),
+        photometry_filter=PhotometryFilter(name=config.CLEAR_NAME),
+    )
+
+
+def _v_calibration() -> PhotDM:
+    """Builds the calibration of ``mag_calib``."""
     return PhotDM(
         photcal=PhotCal(
             zp_flux=config.FILTER_ZP_FLUX_JY,
@@ -70,11 +88,12 @@ def _calibration() -> PhotDM:
             zp_mag_unit="mag",
             mag_sys=config.MAG_SYS,
             description=(
-                "Calibration of mag and mag_err. The images are taken without a filter and calibrated "
-                "against Gaia DR3 synthetic photometry; the archive: \"The resulting magnitudes are in "
-                f"the Johnson V system, as the Clear band is closest to it\" ({_HELP}). The zero point "
-                "in Jy and the Vega system are a choice of lc_discovery, the archive gives none: "
-                f"{config.FILTER_IDENTIFIER} of the SVO Filter Profile Service."
+                "Calibration of mag_calib and mag_calib_err: white light corrected to V with the colour "
+                "term of the image. The archive: \"The resulting magnitudes are in the Johnson V system, as "
+                f"the Clear band is closest to it\" ({_HELP}). It does not say which V curve is meant and "
+                "gives no zero point in Jy. The filter identifier, the zero point and the Vega system are a "
+                f"choice of lc_discovery: {config.FILTER_IDENTIFIER} of the SVO Filter Profile Service, where "
+                "the zero point is calculated, not measured."
             ),
         ),
         photometry_filter=PhotometryFilter(
@@ -116,13 +135,19 @@ def build_table(rows: Table, ra_deg: float, dec_deg: float) -> Table:
     add("mjd", "MJD", "time.epoch",
         "Modified Julian Date of the archive (MJD). Unknown: the time scale, whether it is the start or "
         "the middle of the exposure, and whether it is corrected to the Sun or the barycentre", "d")
-    add("mag", "Mag", "phot.mag;em.opt.V",
-        "Magnitude of the archive without a colour correction (Mag), white light calibrated to "
-        "Johnson V", "mag")
-    add("mag_err", "Magerr", "stat.error;phot.mag;em.opt.V", "Error of mag (Magerr)", "mag")
+    add("mag", "Mag", "phot.mag;em.opt",
+        "White-light magnitude of the archive (Mag). Its zero point is set by V, but the colour of the star "
+        "is not corrected, so it is not a magnitude in V", "mag")
+    add("mag_err", "Magerr", "stat.error;phot.mag;em.opt", "Error of mag (Magerr)", "mag")
+    add("mag_calib", "MagCalib", "phot.mag;em.opt.V",
+        "V magnitude of the archive (MagCalib): mag + (B-V) * color_term, with the B-V of the PARAM b_v_used. "
+        "The archive fits this B-V to the light curve; it can be wrong", "mag")
+    add("mag_calib_err", "Magerr", "stat.error;phot.mag;em.opt.V",
+        "Error of mag_calib: the same numbers as mag_err, because the archive gives one error (Magerr) for "
+        "both. The error of the B-V is not included", "mag")
     add("channel", "Channel", "meta.id;instr", "Number of the camera, 1 to 9 (Channel)")
     add("color_term", "ColorTerm", "stat.fit.param",
-        "Colour term of the image (ColorTerm). Corrected magnitude: mag + (B-V) * color_term")
+        "Colour term of the image (ColorTerm); mag_calib = mag + (B-V) * color_term")
     add("flags", "Flags", "meta.code",
         "Flags of the archive (Flags). It does not explain the numbers; it says that a blended star "
         "is kept among the good points")
@@ -174,7 +199,7 @@ def issue_votable(archive: Table, *, ra_deg: float, dec_deg: float, catalogued: 
         f"{len(archive) - len(rows)} do not pass its quality cuts and were left out."
     )
     warnings = f"Please check the data before use. {_FIXED if catalogued else _FOUND}{WARNINGS}"
-    calibration = _calibration()
+    white_light, v_band = _white_light_calibration(), _v_calibration()
     where = (
         "Position of the star in the archive: Gaia DR2, ICRS, epoch J2015.5."
         if catalogued
@@ -185,7 +210,7 @@ def issue_votable(archive: Table, *, ra_deg: float, dec_deg: float, catalogued: 
     write_vo_lightcurve(
         buffer,
         table,
-        f"{name} {config.FILTER_NAME}",
+        f"{name} {config.CLEAR_NAME}",
         refposition=config.REFPOSITION,
         timescale=config.TIMESCALE,
         timeorigin=config.MJD_ORIGIN,
@@ -193,7 +218,7 @@ def issue_votable(archive: Table, *, ra_deg: float, dec_deg: float, catalogued: 
         coosys_id=_COOSYS_ID,
         coosys_system="ICRS" if catalogued else None,
         coosys_epoch="J2015.5" if catalogued else None,
-        photdms={"mag": calibration, "mag_err": calibration},
+        photdms={"mag": white_light, "mag_err": white_light, "mag_calib": v_band, "mag_calib_err": v_band},
         infos=[
             {"name": "data_warnings", "value": warnings},
             {"name": "not_stated_by_the_archive", "value": UNKNOWNS},
@@ -208,11 +233,16 @@ def issue_votable(archive: Table, *, ra_deg: float, dec_deg: float, catalogued: 
              "ucd": "pos.eq.ra;meta.main", "description": f"Right ascension. {where}", **reference},
             {"name": "dec", "value": dec_deg, "datatype": "double", "unit": "deg",
              "ucd": "pos.eq.dec;meta.main", "description": f"Declination. {where}", **reference},
+            {"name": "b_v_used", "value": archive.meta["b_v"], "datatype": "double", "unit": "mag",
+             "ucd": "phot.color;em.opt.B;em.opt.V",
+             "description": "B-V that the archive used for mag_calib. Fitted to the light curve, not a "
+                            "measured colour of the star."},
         ],
         table_description=(
             f"Light curve at RA {ra_deg:.5f}, Dec {dec_deg:+.5f} (degrees) from the sky survey of MMT-9 "
             "(Mini-MegaTORTORA), nine wide-field cameras in the Caucasus, Russia. Source: "
-            "http://survey.favor2.info/favor2/. One row is one measurement on one image in white light. "
+            "http://survey.favor2.info/favor2/. One row is one measurement on one image in white light, "
+            "with two magnitudes: mag (not corrected) and mag_calib (corrected to V by the archive). "
             f"{selection} The address of the full table is in the INFO full_table. {warnings} {UNKNOWNS} "
             "The archive lists publications about the instrument (INFO reference is the one about the "
             "photometric calibration); it does not say how to cite its light curves."

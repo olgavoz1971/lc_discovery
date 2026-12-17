@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import re
 
 import numpy as np
 import pytest
@@ -48,11 +47,29 @@ def test_two_cameras_at_the_same_time_are_told_apart(mmt_archive):  # noqa: F811
     assert list(table["channel"]) == [1]
 
 
-def test_calibration(mmt_archive):  # noqa: F811
-    photdm = VOLightCurve(io.BytesIO(issue(mmt_archive))).photdms["mag"]
-    assert photdm.filter.filter_id == "Generic/Johnson.V" and photdm.photcal.mag_sys == "Vega"
-    assert photdm.photcal.zp_flux.value == 3617.5031467419
-    assert "choice of lc_discovery" in " ".join(photdm.photcal.description.split())
+def test_both_magnitudes_have_their_own_calibration(mmt_archive):  # noqa: F811
+    curve = VOLightCurve(io.BytesIO(issue(mmt_archive)))
+    assert list(curve.table["mag_calib"]) == pytest.approx([10.82674, 10.92674])
+    assert list(curve.table["mag_calib_err"]) == list(curve.table["mag_err"])
+    assert curve.error_link("mag").column == "mag_err" and curve.error_link("mag_calib").column == "mag_calib_err"
+    white, v_band = curve.photdms["mag"], curve.photdms["mag_calib"]
+    assert white is not v_band and white.filter.name == "Clear"
+    assert (white.filter.filter_id or None, white.photcal.zp_flux, white.photcal.mag_sys or None) == (None, None, None)
+    assert "not a magnitude in V" in " ".join(white.photcal.description.split())
+    assert v_band.filter.filter_id == "Generic/Johnson.V" and v_band.photcal.mag_sys == "Vega"
+    assert v_band.photcal.zp_flux.value == 3617.5031467419
+    assert "choice of lc_discovery" in " ".join(v_band.photcal.description.split())
+
+
+def test_the_colour_used_by_the_archive_is_given(mmt_archive):  # noqa: F811
+    params = {item.name: item.value for item in parse(io.BytesIO(issue(mmt_archive))).get_first_table().params}
+    assert params["b_v_used"] == 0.2674
+
+
+def test_a_table_without_the_colour_is_an_error(mmt_archive):  # noqa: F811
+    mmt_archive["answers"] = [(200, HEAD.split("\n", 1)[1] + line())]
+    with pytest.raises(ProviderResponseFormatError, match="B-V"):
+        Mmt9Provider().fetch_lightcurve(key())
 
 
 def test_unknown_time_system_and_the_epoch_of_the_position(mmt_archive):  # noqa: F811
@@ -76,8 +93,6 @@ def test_the_table_explains_itself(mmt_archive, catalogued, words):  # noqa: F81
     infos = {item.name: item.value for item in document.resources[0].infos}
     sr = "0.0008333" if catalogued else "0.0041667"
     assert infos["full_table"].endswith(f"/text?ra=346.3451700&dec=47.6763100&sr={sr}")
-    identifiers = re.findall(rb'\bID="([^"]+)"', payload)
-    assert len(identifiers) == len(set(identifiers))
 
 
 def test_tables_that_do_not_agree_are_an_error(mmt_archive):  # noqa: F811
