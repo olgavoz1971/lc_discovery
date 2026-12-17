@@ -49,6 +49,7 @@ def test_registered_provider_search_radius_caps():
         "ngts_dr2": 1.0,
         "hipparcos": 1.0,
         "fram": 60.0 / 3600.0,
+        "mmt9": 180.0 / 3600.0,
         "tess": 10.0 / 60.0,
     }
     for mission_id, max_deg in expected.items():

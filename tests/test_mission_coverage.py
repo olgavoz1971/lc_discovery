@@ -231,6 +231,17 @@ def test_asas3_covers_the_sky_south_of_28_degrees():
         assert not moc.contains_lonlat([ra] * len(outside) * u.deg, outside * u.deg).any()
 
 
+def test_mmt9_covers_the_sky_north_of_minus_45_degrees():
+    mocpy = pytest.importorskip("mocpy")
+    import astropy.units as u
+
+    moc = mocpy.MOC.from_string(_missions()["mmt9"].coverage.spatial)
+    for ra in (0, 90, 180, 270):
+        inside, outside = [-45, -30, 0, 90], [-48, -60, -90]
+        assert moc.contains_lonlat([ra] * len(inside) * u.deg, inside * u.deg).all()
+        assert not moc.contains_lonlat([ra] * len(outside) * u.deg, outside * u.deg).any()
+
+
 def test_ngts_covers_its_fields():
     mocpy = pytest.importorskip("mocpy")
     import astropy.units as u

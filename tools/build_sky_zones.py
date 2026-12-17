@@ -3,7 +3,7 @@
 Not part of the public API and not imported by the package. It writes
 ``src/lc_discovery/shared/sky_zones.py``, which keeps the zones as IVOA MOC ASCII strings so
 that the package itself does not need MOCpy. Used by the ZTF and Pan-STARRS1 providers
-(declination above -30 deg), by SuperWASP (two bands), by ASAS-3 and by NGTS (fields). Run from the package
+(declination above -30 deg), by SuperWASP (two bands), by ASAS-3, MMT-9 and NGTS (fields). Run from the package
 root::
 
     python tools/build_sky_zones.py
@@ -58,6 +58,9 @@ ZONES = (
     DeclinationZone("SUPERWASP_DR1_MOC", ((-90.0, -20.0), (20.0, 66.0)), "SuperWASP DR1"),
     # https://www.astrouw.edu.pl/asas/fields.html: 512 fields, centres from -88 to +24 deg.
     DeclinationZone("ASAS3_MOC", ((-90.0, 28.0),), "ASAS-3"),
+    # Read from the picture http://survey.favor2.info/favor2/static/survey_coverage.jpg
+    # (2026-12-16): the uneven edge is mostly between -30 and -39, one patch reaches about -44.
+    DeclinationZone("MMT9_MOC", ((-45.0, 90.0),), "MMT-9"),
 )
 
 

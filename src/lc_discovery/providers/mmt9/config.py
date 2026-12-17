@@ -5,6 +5,7 @@ from __future__ import annotations
 PROVIDER_ID = "mmt9"
 DISPLAY_NAME = "MMT-9"
 SURVEY = "MMT-9"
+EXPORT_PROFILE = PROVIDER_ID
 
 # Pages and help text: http://survey.favor2.info/favor2/search/photometry (2026-12-16)
 ARCHIVE_URL = "http://survey.favor2.info/favor2/photometry"
@@ -26,3 +27,17 @@ UNCATALOGUED_RADIUS_ARCSEC = 15.0
 # "The resulting magnitudes are in the Johnson V system, as the Clear band is closest to it."
 FILTER_NAME = "V"
 FILTER_IDENTIFIER = "Generic/Johnson.V"
+# SVO Filter Profile Service, Generic/Johnson.V (2026-12-16). Our choice: the archive gives no
+# zero point in Jy.
+MAG_SYS = "Vega"
+FILTER_ZP_FLUX_JY = 3617.5031467419
+FILTER_EFFECTIVE_WAVELENGTH_M = 5467.5739972259e-10
+
+# A star of the catalogue is asked for with this radius, so that no other star of it gets in.
+STAR_RADIUS_ARCSEC = 3.0
+
+MJD_ORIGIN = 2400000.5
+# The archive states neither; both are written as UNKNOWN. Local time is excluded: the eclipses of
+# AA And come 60 +- 66 s from those in the UTC times of FRAM (2026-12-16). TT is not excluded.
+TIMESCALE = None
+REFPOSITION = None

@@ -31,6 +31,7 @@ import test_lc_providers_kepler_k2
 import test_lc_providers_ogle_ocvs
 import test_lc_providers_panstarrs1_dr2
 import test_lc_providers_tess
+import test_mmt9_votable
 import test_ngts
 import test_superwasp_lightcurve
 import test_superwasp_votable
@@ -39,6 +40,7 @@ from test_asas3_lightcurve import asas_archive  # noqa: F401  (fixture)
 from test_asassn_v3_lightcurve import v3  # noqa: F401  (fixture)
 from test_fram_search import archive as fram_archive  # noqa: F401  (fixture)
 from test_lc_providers_aavso_aid import offline  # noqa: F401  (fixture)
+from test_mmt9_search import mmt_archive  # noqa: F401  (fixture)
 from test_ngts import ngts_archive  # noqa: F401  (fixture)
 from test_superwasp_lightcurve import archive  # noqa: F401  (fixture)
 
@@ -209,6 +211,11 @@ def _panstarrs1_dr2(_request) -> dict[str, bytes]:
     }
 
 
+def _mmt9(request) -> dict[str, bytes]:
+    state = request.getfixturevalue("mmt_archive")
+    return {str(catalogued): test_mmt9_votable.issue(state, catalogued) for catalogued in (True, False)}
+
+
 def _ngts_dr2(request) -> dict[str, bytes]:
     request.getfixturevalue("ngts_archive")
     return {"NGTS": test_ngts.fetch()}
@@ -252,6 +259,7 @@ CASES = {
     "gaia_dr4_esac": _gaia_dr4_esac,
     "kepler_k2": _kepler_k2,
     "hipparcos": _hipparcos,
+    "mmt9": _mmt9,
     "ngts_dr2": _ngts_dr2,
     "ogle_ocvs": _ogle_ocvs,
     "panstarrs1_dr2": _panstarrs1_dr2,

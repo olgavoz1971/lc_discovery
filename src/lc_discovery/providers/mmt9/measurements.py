@@ -1,4 +1,4 @@
-"""Reading of the full text table of the archive."""
+"""Reading of the two text tables of the archive: every measurement, and the good points."""
 
 from __future__ import annotations
 
@@ -71,3 +71,67 @@ def fetch_measurements(ra_deg: float, dec_deg: float, radius_arcsec: float) -> T
     """
     response = download("text", ra_deg, dec_deg, radius_arcsec)
     return read_text_table(response.text, url=response.url)
+
+
+def read_good_points(text: str, *, url: str) -> set[tuple[float, float, float]]:
+    """Reads the points that pass the quality cuts, from the page ``mjd``.
+
+    Args:
+        text (str): Content of the page.
+        url (str): Its address, for error messages.
+
+    Returns:
+        set[tuple[float, float, float]]: Time, colour-corrected magnitude and error of each point.
+
+    Raises:
+        ProviderResponseFormatError: The page has an unexpected form.
+    """
+    try:
+        lines = [line for line in text.splitlines() if line.strip()]
+        if not lines or lines[0].lstrip("#").split()[:3] != ["MJD", "Mag", "Magerr"]:
+            raise ValueError("no line with the known column names")
+        points = set()
+        for line in lines[1:]:
+            mjd, mag, error = line.split()[:3]
+            points.add((float(mjd), float(mag), float(error)))
+    except ValueError as exc:
+        raise ProviderResponseFormatError(
+            f"{config.DISPLAY_NAME}: the table of good points has an unexpected form ({exc}).",
+            url=url,
+            cause=exc,
+        ) from exc
+    return points
+
+
+def fetch_light_curve(ra_deg: float, dec_deg: float, *, catalogued: bool) -> Table:
+    """Downloads every measurement of one star and marks the good ones.
+
+    The full table does not say which points pass the quality cuts of the archive. The second
+    table has only those; its numbers are the same, so the rows are found again.
+
+    Args:
+        ra_deg (float): Right ascension of the star.
+        dec_deg (float): Declination of the star.
+        catalogued (bool): A star of the catalogue; False for the objects that are not in it.
+
+    Returns:
+        astropy.table.Table: Rows of the archive with one more column, ``good``.
+
+    Raises:
+        ValueError: The archive failed, or its two tables do not agree.
+    """
+    radius = config.STAR_RADIUS_ARCSEC if catalogued else config.UNCATALOGUED_RADIUS_ARCSEC
+    table = fetch_measurements(ra_deg, dec_deg, radius)
+    response = download("mjd", ra_deg, dec_deg, radius)
+    good = read_good_points(response.text, url=response.url)
+    keys = list(
+        zip(*(np.asarray(table[name]).tolist() for name in ("MJD", "MagCalib", "Magerr")), strict=True)
+    )
+    if good - set(keys):
+        raise ProviderResponseFormatError(
+            f"{config.DISPLAY_NAME}: the two tables of the archive do not agree. Please try again in "
+            "some minutes.",
+            url=response.url,
+        )
+    table["good"] = np.array([key in good for key in keys], dtype=bool)
+    return table[(np.asarray(table["Cat"]) == 1) == catalogued]
