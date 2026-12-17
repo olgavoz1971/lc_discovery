@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -15,6 +15,7 @@ class SimbadResolveResult:
         identifiers (tuple[str, ...]): Cross-identifiers returned by Simbad.
         ra_deg (float): ICRS right ascension in degrees.
         dec_deg (float): ICRS declination in degrees.
+        magnitudes (dict[str, float]): Filter name of Simbad to magnitude; empty when not read.
     """
 
     query_name: str
@@ -22,3 +23,4 @@ class SimbadResolveResult:
     identifiers: tuple[str, ...]
     ra_deg: float
     dec_deg: float
+    magnitudes: dict[str, float] = field(default_factory=dict, hash=False)

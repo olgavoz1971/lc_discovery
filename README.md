@@ -244,8 +244,9 @@ votable = parse(io.BytesIO(payload))
 
 `scripts/` holds small helpers that are not public API and are not imported by the package.
 `scripts/vsx_resolve.py` finds a variable star in the AAVSO VSX index when Simbad cannot
-resolve its name (a thin command line over `lc_discovery.vsx.resolve_vsx` and `search_vsx_cone`, which a host application may also call, see "VSX lookups" above). `scripts/simbad_resolve.py` resolves a name, or lists the objects around a
-position, in Simbad and returns what `archive_id_from_identifiers` needs (extra `scripts`, needs
+resolve its name (a thin command line over `lc_discovery.vsx.resolve_vsx` and `search_vsx_cone`, which a host application may also call, see "VSX lookups" above). `scripts/gaia_position.py` finds the Gaia DR4 position and proper motion of a star for a
+[forced photometry](docs/forced_photometry.md) request. `scripts/simbad_resolve.py` resolves a name, or lists the objects around a
+position, in Simbad and returns its magnitudes and what `archive_id_from_identifiers` needs (extra `scripts`, needs
 `astroquery`). The Simbad helper does not choose a mirror: the caller gives `--server` (or sets `Simbad.server`) and a wall-clock limit, as described in the `lc-discovery` skill, section "Simbad mirrors". The skill describes when and how to use the helpers.
 
 ## What is not public

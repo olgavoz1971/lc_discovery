@@ -48,6 +48,58 @@ for curve in fp.result(ticket).light_curves:
   from the environment variable `credentials_env`. The token is never in a
   ticket, a file or a message. A public application hides such services.
 
+## The position from Gaia DR4
+
+A request needs a precise position and proper motion. `lc_discovery.forced_photometry.gaia_position` finds them in
+Gaia DR4. It returns candidates and **never chooses a star**: you take one row.
+
+```python
+from lc_discovery.forced_photometry import gaia_position as gp
+
+found = gp.candidates_by_position(270.89, -30.03, 5.0, magnitude_range=(14, 16))
+print(found, found.meta["notes"])
+position = gp.forced_position(found[0], "my star")
+ticket = fp.submit("atlas", position, image_type="reduced")
+```
+
+| You have | Call | How the star is found |
+| --- | --- | --- |
+| an answer of Simbad | `candidates_for_simbad(answer, radius_arcsec)` | by its Gaia DR4 or DR3 id; without one, around the position |
+| a record of VSX | `candidates_for_vsx(star, radius_arcsec)` | by a Gaia id, if that is the name of the star; otherwise around the position |
+| a Gaia id | `candidates_by_source_id(source_id, release=3)` | a DR3 id is translated with `gaiadr4.dr3_neighbourhood`; all matches are shown |
+| a position | `candidates_by_position(ra, dec, radius_arcsec)` | all stars in the radius, at most 60 arcsec |
+
+The package does not ask Simbad itself. `scripts/gaia_position.py` does it all from a name (extra `scripts`):
+
+```bash
+python scripts/gaia_position.py --server simbad.idia.ac.za name "BT Com"
+```
+
+The order, starting from a name:
+
+1. Simbad gives a Gaia **DR4** id: it is used directly. Simbad has no DR4 ids yet (2026-12-17).
+2. Simbad gives a Gaia **DR3** id: it is translated to DR4.
+3. Simbad knows the name but gives no such id: position and magnitude of Simbad.
+4. Only VSX knows the name: a Gaia id if that is the name of the star there, otherwise position and magnitude range of
+   VSX.
+
+When an id is not found in Gaia DR4, the next way is tried. The notes of the result say which way was used. When
+Simbad does not answer, the script stops; it does not go on to VSX.
+
+**The nearest star is often the wrong one.** Within 5 arcsec of a position in Baade's Window Gaia DR4 has 124 stars;
+only one of them has G between 14 and 16 (2026-12-17). So use the magnitude:
+
+- **`magnitude_range`** is your own choice. Other stars are removed, and a note says how many.
+- **A hint** comes from Simbad or VSX. It removes nothing: stars that fit within 1 mag come first, with
+  `fits_hint` true. It can be wrong, because it is often in another band. For Barnard's star VSX has V = 9.55 and Gaia
+  G = 8.23, so the right star does not fit.
+
+**Look at `neighbours`** before you send the request: the number of other Gaia stars within 6 arcsec, of any
+magnitude. Their light can be mixed into the measurement.
+
+**Epochs.** `ra` and `dec` are at 2017.5. Give `centre_epoch=2000.0` for a J2000 position, or a fast star is not
+found: Barnard's star has moved by 182 arcsec since 2000. Simbad and VSX positions are taken as J2000.
+
 ## Adding a service
 
 Subclass `ForcedPhotometryService` (`src/lc_discovery/forced_photometry/base.py`),

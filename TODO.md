@@ -252,7 +252,8 @@ answer: replace the "unknown" texts in the VOTable and section 4 of the page.
 
 Done on 2026-12-17: the service `atlas`, see `docs/forced_photometry.md` and `docs/providers/atlas.md`.
 
-Open: a helper that finds the precise position and proper motion in Gaia DR4 and lets the caller choose.
+The position and proper motion come from Gaia DR4 with `forced_photometry/gaia_position.py`.
+
 ZTF has a similar service; the same interface can be used.
 
 ### Found on the way

@@ -39,6 +39,7 @@ import logging
 import sys
 from dataclasses import asdict, dataclass
 
+import numpy as np
 from astropy import units as u
 from astropy.coordinates import SkyCoord
 
@@ -109,6 +110,27 @@ def _identifiers(simbad, main_id: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys([main_id, *ids]))
 
 
+def _magnitudes(simbad, main_id: str) -> dict[str, float]:
+    """Reads the magnitudes of one Simbad object, from the same mirror.
+
+    Args:
+        simbad: ``astroquery.simbad.Simbad`` instance.
+        main_id: Simbad main identifier.
+
+    Returns:
+        Filter name (``G`` is Gaia, ``g`` is SDSS) to magnitude; empty when Simbad has none.
+    """
+    name = main_id.replace("'", "''")
+    table = simbad.query_tap(
+        f"SELECT filter, flux FROM flux JOIN ident USING(oidref) WHERE id = '{name}'"
+    )
+    return {
+        str(row["filter"]).strip(): float(row["flux"])
+        for row in table
+        if row["flux"] is not np.ma.masked
+    }
+
+
 def resolve_simbad_name(name: str) -> SimbadResolveResult:
     """Resolves one object name in Simbad.
 
@@ -143,6 +165,7 @@ def resolve_simbad_name(name: str) -> SimbadResolveResult:
         identifiers=_identifiers(Simbad, main_id),
         ra_deg=float(coord.ra.deg),
         dec_deg=float(coord.dec.deg),
+        magnitudes=_magnitudes(Simbad, main_id),
     )
 
 
@@ -195,6 +218,7 @@ def find_simbad_objects(
             identifiers=_identifiers(Simbad, main_id),
             ra_deg=ra,
             dec_deg=dec,
+            magnitudes=_magnitudes(Simbad, main_id),
         )
         found.append(SimbadCandidate(separation_arcsec=separation, result=payload))
     found.sort(key=lambda candidate: candidate.separation_arcsec)
