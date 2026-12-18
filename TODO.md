@@ -287,6 +287,39 @@ SuperWASP, ZTF. `tess_pixel.py` matches the TESS cutout page of the host
 application, not a plugin. Not light curves: APOGEE, DESI, ESO, IACOB, IUE,
 LAMOST, SDSS (spectra), SPHEREx (spectrophotometry), and the helper modules.
 
+#### BGDS at GAVO: facts and decisions (2026-12-18/19)
+
+- Route (decided): SSA over TAP, then the light curve from `accref`; no
+  DataLink code. TAP `https://dc.g-vo.org/tap/sync`, table
+  `bgds2.ssa_time_series` ("metadata about the photometric time series from
+  BGDS in IVOA SSA format", tap_schema). `accref` is
+  `http://dc.g-vo.org/bgds/l2/tsdl/dlget?ID=<obs_id>`, mime
+  `application/x-votable+xml`. Use cone searches only: a count over the whole
+  table and `WHERE ssa_length > 300` timed out on the sync service.
+- Extra columns besides `ssa_*`: `obs_id`, `time_min`, `time_max`, `amp`,
+  `med_mag`, `field`, `ra`, `dec`, `gdr3_id`, `var`, and arrays `mjds`, `mags`,
+  `mag_errs` (not used).
+- One row per star, band and field; overlapping fields are not matched
+  (`bgds2.phot_all` description). Example: Gaia DR3 4159943664658234240 has
+  rows in GDS_1825-0623 (72 points) and GDS_1825-0823 (68 points).
+- The accref file is complete: `BGDS-1642-4612-i-251.6868364-46.9228052` has
+  256 rows, as `ssa_length` says (checked by the developer). lcserver's
+  154-point cut concerns the `lc_all` arrays only.
+- File (`BGDS-1825-0823-r-275.9226838-7.3977373`, 74 rows, DaCHS 2.13.4):
+  TIMESYS `timeorigin` 2400000.5, TCB, BARYCENTER; `obs_time`, `phot` (mag),
+  `mag_error`, `stamp_url` (a cutout per point); PhotCal GROUP with
+  `filterIdentifier` "SDSS/r" and `effectiveWavelength` 6.12e-7 m, but no zero
+  point and no magnitude system. Citation in the file `2026AN....34770087B`;
+  `ssa_reference` in the table `2015AN....336..590H`.
+- `gdr3_id` (decided): the file's PARAM is empty (`value=""`,
+  `<VALUES null="-1">`), astropy shows it as 0. Fill it in place from the SSA
+  row's `gdr3_id`, and add to its DESCRIPTION: "Value taken from the BGDS SSA
+  table (bgds2.ssa_time_series) for this obs_id; the data file left it empty."
+  When the SSA row has no id, write the declared null -1. The developer will
+  tell GAVO about the empty value.
+- Open: the zero point and magnitude system for rSDSS/iSDSS and the other
+  bands (needed for flux); our text says it is our choice.
+
 ### Found on the way
 
 - volightcurve gives a column without a unit the unit `mag` when its name
