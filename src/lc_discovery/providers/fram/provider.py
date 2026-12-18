@@ -21,6 +21,7 @@ class FramProvider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.EXPORT_PROFILE
+    summary = "FRAM: small robotic telescopes that watch the atmosphere at the Pierre Auger Observatory (Argentina), La Palma and Paranal; their images also give photometry of stars."
     description = (
         "FRAM: small robotic telescopes of the Institute of Physics of the Czech Academy of Sciences "
         "that watch the atmosphere at the Pierre Auger Observatory (Argentina), La Palma (Spain) and "

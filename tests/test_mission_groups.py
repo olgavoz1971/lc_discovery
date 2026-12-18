@@ -43,6 +43,7 @@ class _Provider(MissionLightcurveProvider):
     export_profile = "test"
     capabilities = MissionCapabilities()
     description = "A dummy mission."
+    summary = "A dummy mission."
     coverage = MissionCoverage(spatial=None, temporal=None, spectral=None, waveband=None)
 
     def search_catalog(self, **kwargs):

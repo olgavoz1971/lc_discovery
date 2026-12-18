@@ -51,6 +51,7 @@ class MissionDescriptor:
     capabilities: MissionCapabilities
     is_mock: bool = False
     description: str = ""
+    summary: str = ""
     data_group: str = ""
     is_subset: bool = False
     subset_description: str = ""
@@ -77,6 +78,7 @@ class MissionLightcurveProvider(ABC):
     export_profile: str
     capabilities: MissionCapabilities
     description: str  # human-readable checklist text, see docs/adding_a_lightcurve_provider.md
+    summary: str  # one sentence for a person: what the source is (shown first, e.g. in a plugin list)
     data_group: str  # shared content id; own mission_id when nothing else serves the same data
     is_subset: bool  # True when this mission serves only part of the data_group content
     subset_description: str  # what the subset holds (required when is_subset is True, else "")
@@ -342,7 +344,8 @@ class MissionLightcurveProvider(ABC):
             MissionDescriptor: Mission identity and capability summary.
 
         Raises:
-            ValueError: When the provider does not set ``description``, one
+            ValueError: When the provider does not set ``description`` or
+                ``summary`` (one non-empty line), one
                 of the group attributes (``data_group``, ``is_subset``,
                 ``subset_description``, ``group_rank``) or ``coverage``, or
                 sets one with the wrong type or an invalid value, or when
@@ -352,6 +355,7 @@ class MissionLightcurveProvider(ABC):
             name: self._required_attribute(name)
             for name in (
                 "description",
+                "summary",
                 "data_group",
                 "is_subset",
                 "subset_description",
@@ -360,6 +364,7 @@ class MissionLightcurveProvider(ABC):
             )
         }
         self._validate_group_attributes(values)
+        self._validate_summary(values["summary"])
         validate_coverage(self.mission_id, values["coverage"])
         self._validate_hidden_attributes()
         return MissionDescriptor(
@@ -372,6 +377,17 @@ class MissionLightcurveProvider(ABC):
             hidden_reason=self.hidden_reason,
             **values,
         )
+
+    def _validate_summary(self, summary: object) -> None:
+        """Checks that ``summary`` is one non-empty line.
+
+        Raises:
+            ValueError: When it is not a string, is empty, or has a line break.
+        """
+        if not isinstance(summary, str) or not summary.strip() or "\n" in summary:
+            raise ValueError(
+                f"Mission '{self.mission_id}': 'summary' must be one non-empty line of text."
+            )
 
     def _validate_hidden_attributes(self) -> None:
         """Checks that ``hidden`` and ``hidden_reason`` agree.

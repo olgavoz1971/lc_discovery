@@ -42,6 +42,7 @@ class GaiaDr3AipProvider(MissionLightcurveProvider):
     hidden = config.HIDDEN
     hidden_reason = config.HIDDEN_REASON
     export_profile = config.PROVIDER_ID
+    summary = "Gaia DR3 epoch photometry (G, BP, RP; 2014 to 2017) of the sources Gaia released with epoch data, mostly variable-star candidates, from Gaia@AIP."
     description = (
       "Gaia DR3 epoch photometry: time series for the subset of sources that Gaia "
       "released with epoch data, mostly variable-star candidates.\n"

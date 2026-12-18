@@ -34,6 +34,7 @@ class NgtsDr2Provider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.EXPORT_PROFILE
+    summary = "NGTS (Next Generation Transit Survey), data release 2: twelve 20 cm telescopes at Paranal, Chile, that look for small transiting planets of bright stars."
     description = (
         "NGTS (Next Generation Transit Survey), data release 2: twelve 20 cm telescopes at "
         "Paranal, Chile, that look for small transiting planets of bright stars.\n"

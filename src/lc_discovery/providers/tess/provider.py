@@ -41,6 +41,7 @@ class TessProvider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.EXPORT_PROFILE
+    summary = "TESS (Transiting Exoplanet Survey Satellite): a NASA space mission observing the sky in sectors; archive pipeline light curves (SPOC, QLP and others) from MAST."
     description = (
       "TESS (Transiting Exoplanet Survey Satellite): a NASA space mission observing "
       "the sky in sectors with four wide-field cameras. The light curves are the "

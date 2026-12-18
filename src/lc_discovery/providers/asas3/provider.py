@@ -22,6 +22,7 @@ class Asas3Provider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.EXPORT_PROFILE
+    summary = "ASAS-3 (All Sky Automated Survey, third stage): small wide-field cameras at Las Campanas, Chile, that watched the whole southern sky for bright variable stars, 2000 to 2009."
     description = (
         "ASAS-3 (All Sky Automated Survey, third stage): small wide-field cameras at Las Campanas, "
         "Chile, that watched the whole southern sky for bright variable stars.\n"

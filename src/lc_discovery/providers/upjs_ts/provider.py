@@ -36,6 +36,7 @@ class UpjsTsProvider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.PROVIDER_ID
+    summary = "Targeted observations at Kolonica Observatory (eastern Slovakia), 2019 to 2021, in BVRI and Sloan-type bands, from the UPJS archive."
     description = (
       "Time series from targeted observations at Kolonica Observatory "
       "(eastern Slovakia), held in the UPJS archive.\n"

@@ -22,6 +22,7 @@ class Mmt9Provider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.EXPORT_PROFILE
+    summary = "MMT-9 (Mini-MegaTORTORA): nine wide-field cameras in the Caucasus, Russia (Kazan Federal University); its sky survey with exposures of mostly 20 to 60 seconds."
     description = (
         "MMT-9 (Mini-MegaTORTORA): nine wide-field cameras in the Caucasus, Russia, owned by the Kazan "
         "Federal University. This is its sky survey with exposures of mostly 20 to 60 seconds.\n"

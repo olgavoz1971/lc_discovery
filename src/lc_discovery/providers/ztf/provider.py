@@ -31,6 +31,7 @@ class ZtfDr24Provider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.EXPORT_PROFILE
+    summary = "Zwicky Transient Facility (ZTF) data release 24: an optical time-domain survey with the 48-inch Samuel Oschin Telescope at Palomar, California."
     description = (
       "Zwicky Transient Facility (ZTF) data release 24: an optical time-domain "
       "survey with the 48-inch Samuel Oschin Telescope at Palomar Observatory, "

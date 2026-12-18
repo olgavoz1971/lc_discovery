@@ -35,6 +35,7 @@ class PersonalTsProvider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.PROVIDER_ID
+    summary = "Personal time-series collections kept in the UPJS archive; bands and time coverage depend on the collection."
     description = (
         "Personal time-series collections kept in the UPJS archive.\n"
         "Where from: UPJS TAP service (skvo.science.upjs.sk).\n"

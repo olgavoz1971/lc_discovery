@@ -54,6 +54,7 @@ entry has:
 | `display_name` | Label for a mission selector. |
 | `export_profile` | Name of the export profile for this mission (a label for the caller). |
 | `description` | Human-readable text: what the source is, where it comes from, bands, time coverage, reference. |
+| `summary` | One sentence on one line: what the source is. Shown first, for example in a plugin list. |
 | `data_group` | Id of the content this mission serves. Missions with the same `data_group` serve the same data (for example `gaia_dr3_epoch_photometry`). A mission with unique content uses its own `mission_id`. |
 | `is_subset` | `True` when the mission serves only part of the `data_group` content (for example only eclipsing binaries). |
 | `subset_description` | What the subset holds; empty unless `is_subset` is `True`. |

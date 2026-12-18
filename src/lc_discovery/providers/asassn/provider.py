@@ -29,6 +29,7 @@ class AsassnProvider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.EXPORT_PROFILE
+    summary = "ASAS-SN (All-Sky Automated Survey for Supernovae): small robotic telescopes monitoring the whole visible sky, mainly for bright transients and variable stars."
     description = (
         "ASAS-SN (All-Sky Automated Survey for Supernovae): a network of small robotic "
         "telescopes monitoring the whole visible sky, mainly for bright transients "

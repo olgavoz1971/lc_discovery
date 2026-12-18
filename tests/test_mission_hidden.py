@@ -22,6 +22,7 @@ class _Provider(MissionLightcurveProvider):
     export_profile = "test"
     capabilities = MissionCapabilities()
     description = "A dummy mission."
+    summary = "A dummy mission."
     data_group = "dummy"
     is_subset = False
     subset_description = ""

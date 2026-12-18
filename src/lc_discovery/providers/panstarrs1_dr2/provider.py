@@ -35,6 +35,7 @@ class Panstarrs1Dr2Provider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.EXPORT_PROFILE
+    summary = "Pan-STARRS1 DR2: the 3π survey with the 1.8 m PS1 telescope on Haleakalā, Hawaii; light curves from the individual detections."
     description = (
        "Pan-STARRS1 DR2: the second data release of the Pan-STARRS1 3π Survey, "
        "a wide-field optical survey with the 1.8 m PS1 telescope on Haleakalā, Hawaii. "

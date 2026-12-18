@@ -40,6 +40,7 @@ class KeplerK2Provider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.EXPORT_PROFILE
+    summary = "Kepler and K2: NASA space photometry of one field in Cygnus and Lyra (2009 to 2013) and of fields along the ecliptic (2014 to 2018); archive pipeline light curves from MAST."
     description = (
         "Kepler and K2: the NASA space photometry missions of the Kepler spacecraft. Kepler "
         "stared at one field in Cygnus and Lyra from 2009 to 2013 in quarters of about 90 "

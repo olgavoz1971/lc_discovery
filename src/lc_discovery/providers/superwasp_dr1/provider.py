@@ -22,6 +22,7 @@ class SuperWaspDr1Provider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.EXPORT_PROFILE
+    summary = "SuperWASP (Wide Angle Search for Planets): wide-field cameras on La Palma and in South Africa that looked for transiting planets of bright stars."
     description = (
         "SuperWASP (Wide Angle Search for Planets): wide-field cameras on La Palma and in South "
         "Africa that looked for transiting planets of bright stars.\n"

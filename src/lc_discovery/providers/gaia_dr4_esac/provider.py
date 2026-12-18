@@ -49,6 +49,7 @@ class GaiaDr4EsacProvider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.PROVIDER_ID
+    summary = "Gaia DR4 epoch photometry from the ESA Gaia Archive (2014 to 2020): G for every CCD, and G, BP, RP for every transit."
     description = (
         "Gaia DR4 epoch photometry from the ESAC Gaia Archive. Two samplings: CCD "
         "(G only; one row per sky-mapper or astrometric-field CCD observation) "

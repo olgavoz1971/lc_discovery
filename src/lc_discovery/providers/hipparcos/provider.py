@@ -20,6 +20,7 @@ class HipparcosProvider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.EXPORT_PROFILE
+    summary = "Hipparcos: ESA's satellite that measured positions and distances of bright stars, and their brightness at every transit."
     description = (
         "Hipparcos: ESA's satellite that measured positions and distances of bright stars, and "
         "their brightness at every transit.\n"

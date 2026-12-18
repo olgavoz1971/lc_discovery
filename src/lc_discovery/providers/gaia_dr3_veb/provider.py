@@ -34,6 +34,7 @@ class GaiaDr3VebProvider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.PROVIDER_ID
+    summary = "Gaia DR3 epoch photometry (G, BP, RP; 2014 to 2017) of the eclipsing-binary selection, from the UPJS archive."
     description = (
         "Gaia DR3 epoch photometry: from the UPJS archive (eclipsing-binary selection).\n"
         "Where from: UPJS TAP service (skvo.science.upjs.sk).\n"

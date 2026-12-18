@@ -127,6 +127,12 @@ capability flags and the provider note. Do not invent facts: write
 maintainer. There is no automatic check of the text beyond the attribute
 being present; a provider without `description` fails in `list_missions()`.
 
+Every provider also sets `summary`: one sentence for a person, on one line, saying
+what the source is (for example the long name, the instrument, the main time span).
+A page shows it first, for example as the tooltip of a plugin list, with the full
+`description` one click away. Take it from the description; do not add facts. A
+provider without a one-line `summary` fails in `list_missions()`.
+
 ### 2.2 Data group (required attributes)
 
 Every provider also sets four class attributes that say whether other missions

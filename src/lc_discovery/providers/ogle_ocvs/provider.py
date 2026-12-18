@@ -36,6 +36,7 @@ class OgleOcvsProvider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.PROVIDER_ID
+    summary = "OGLE Collection of Variable Stars: variable stars found and classified by the OGLE survey with the 1.3 m Warsaw Telescope at Las Campanas, Chile."
     description = (
       "OGLE Collection of Variable Stars (OCVS): a catalogue of variable stars "
       "discovered and classified by the Optical Gravitational Lensing Experiment, "

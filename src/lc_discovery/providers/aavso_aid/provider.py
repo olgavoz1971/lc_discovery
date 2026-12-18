@@ -49,6 +49,7 @@ class AavsoAidProvider(MissionLightcurveProvider):
     mission_id = config.PROVIDER_ID
     display_name = config.DISPLAY_NAME
     export_profile = config.PROVIDER_ID
+    summary = "AAVSO International Database: observations of variable stars by amateur and professional observers worldwide (visual, CCD, DSLR, photoelectric), one light curve per AAVSO band."
     description = (
         "AAVSO International Database (AID): observations of variable stars contributed by "
         "amateur and professional observers worldwide, served by the AAVSO through VSX "
