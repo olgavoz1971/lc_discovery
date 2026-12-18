@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 
 PROVIDER_ID = "aavso_aid"
-DISPLAY_NAME = "AAVSO International Database"
+DISPLAY_NAME = "AAVSO"
 SURVEY = "AAVSO International Database"
 FILTER_NAME_PREFIX = "AAVSO"
 

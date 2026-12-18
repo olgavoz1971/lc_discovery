@@ -90,6 +90,8 @@ the whole mission:
 
 An agent reads the coverage before searching; the rules are in `.cursor/skills/lc-discovery/SKILL.md` (section "Coverage of a mission"). The coverage values are produced by the developer tools in `tools/` (extra `tools`). To see a mission's sky footprint on a real survey, `python -m lc_discovery.coverage_view <mission_id>` writes an Aladin Lite page (optional extra `coverage`; semi-internal; viewing needs internet).
 
+To see which missions may have data at a position, `lc_discovery.coverage_check.coverage_at(ra_deg, dec_deg, time_start_mjd=None, time_end_mjd=None)` compares the position (not a cone) and the time interval with every declared coverage, without asking any archive (extra `coverage`, for mocpy). Each mission gets `inside` (may have data, not a check for the star), `outside` (a declared coverage excludes it) or `unknown` (nothing excludes it, but a needed coverage is not declared), and a short reason.
+
 `capabilities` is a set of flags:
 
 - `supports_cone_search`: sky position and radius are accepted.

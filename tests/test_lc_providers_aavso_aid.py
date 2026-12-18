@@ -98,7 +98,7 @@ def test_starting_band_map_is_the_agreed_one():
 
 def test_registered_with_agreed_identity_and_coverage():
     mission = {m.mission_id: m for m in list_missions()}["aavso_aid"]
-    assert mission.display_name == "AAVSO International Database"
+    assert mission.display_name == "AAVSO"
     assert mission.data_group == "aavso_aid" and not mission.is_subset and not mission.hidden
     assert mission.coverage.spatial == "0/0-11"
     assert mission.coverage.temporal is None
