@@ -28,6 +28,7 @@ import test_asas3_votable
 import test_asassn_v3_lightcurve
 import test_fram_votable
 import test_hipparcos_votable
+import test_lc_providers_bgds_dr2
 import test_lc_providers_aavso_aid
 import test_lc_providers_gaia_dr4_esac
 import test_lc_providers_kepler_k2
@@ -183,6 +184,10 @@ def _ogle_ocvs(_request) -> dict[str, bytes]:
     return {name: enrich_votable(raw(filter_id=name)) for name in ("Generic/Bessell.V", "Generic/Bessell.I")}
 
 
+def _bgds_dr2(_request) -> dict[str, bytes]:
+    return {"i": test_lc_providers_bgds_dr2.enriched()}
+
+
 def _personal_ts(_request) -> dict[str, bytes]:
     from lc_discovery.providers.personal_ts.fetch_metadata import enrich_votable
 
@@ -256,6 +261,7 @@ CASES = {
     "aavso_aid": _aavso_aid,
     "asas3": _asas3,
     "asassn": _asassn,
+    "bgds_dr2": _bgds_dr2,
     "fram": _fram,
     "gaia_dr3_aip": _gaia_dr3_aip,
     "gaia_dr3_ari": _gaia_dr3_ari,
@@ -278,6 +284,7 @@ CASES = {
 # (plugin, start of the light curve's name) -> where it is documented.
 WITHOUT_ZERO_POINTS = {
     ("aavso_aid", ""): "docs/providers/aavso_aid.md, 3.3",
+    ("bgds_dr2", ""): "docs/providers/bgds_dr2.md, 3",
     ("fram", "z"): "docs/providers/fram.md",
     ("fram", "N"): "docs/providers/fram.md",
     ("fram", "U"): "docs/providers/fram.md",
