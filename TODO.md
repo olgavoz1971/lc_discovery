@@ -256,6 +256,37 @@ The position and proper motion come from Gaia DR4 with `forced_photometry/gaia_p
 
 ZTF has a similar service; the same interface can be used.
 
+### Other lcserver light-curve sources: decide which to implement (opened 2026-12-18)
+
+Go through the list and decide, one by one, which to implement. lcserver was
+still at commit `cf67ead` (2026-12-12) on 2026-12-18. Names are from each
+module's `@survey_source(name=...)`; sources are the URLs in the module.
+
+| lcserver module | Survey | Where lcserver gets it |
+|---|---|---|
+| `css.py` | Catalina Sky Survey (CSS) | `http://nunuku.caltech.edu/cgi-bin/getcssconedb_release_imgN.cgi` |
+| `ptf.py` | Palomar Transient Factory | IRSA, catalogue `ptf_lightcurves` |
+| `kelt.py` | KELT | NASA Exoplanet Archive TAP (`kelttimeseries`) |
+| `nsvs.py` | NSVS | VizieR `II/287` |
+| `kws.py` | Kamogata Wide-field Survey | `http://kws.cetus-net.org/` |
+| `omc.py` | INTEGRAL OMC | `https://sdc.cab.inta-csic.es/omc/` |
+| `corot.py` | CoRoT | CDS `B/corot` |
+| `wise.py` | WISE / NEOWISE (infrared) | IRSA |
+| `pgir.py` | Palomar Gattini-IR (infrared) | NOIRLab Data Lab |
+| `vista.py` | VISTA surveys VVV, VMC (infrared) | ESO `https://archive.eso.org/tap_cat/sync` |
+| `nsc.py` | NOIRLab Source Catalog (NSC DR2, DELVE-MC) | NOIRLab Data Lab |
+| `skymapper.py` | SkyMapper Southern Survey DR4 | NOIRLab Data Lab |
+| `catch.py` | Archival survey images (CATCH) | `https://catch-api.astro.umd.edu/`; built for comets and asteroids, probably not a variable-star light curve (not checked) |
+| `bgds.py` | Bochum Galactic Disk Survey | GAVO `https://dc.g-vo.org/tap/sync` (skipped for now, see above) |
+| `applause.py` | APPLAUSE, plate archive | `https://www.plate-archive.org/tap` (skipped for now) |
+| `dasch.py` | DASCH, Harvard plates | `https://api.starglass.cfa.harvard.edu/public` (skipped for now) |
+
+Already covered: AAVSO, ASAS-SN, ASAS-3, ATLAS (forced photometry), FRAM,
+Gaia, Hipparcos, Kepler, Kolonica (`upjs_ts`), MMT-9, NGTS, OGLE, TESS,
+SuperWASP, ZTF. `tess_pixel.py` matches the TESS cutout page of the host
+application, not a plugin. Not light curves: APOGEE, DESI, ESO, IACOB, IUE,
+LAMOST, SDSS (spectra), SPHEREx (spectrophotometry), and the helper modules.
+
 ### Found on the way
 
 - volightcurve gives a column without a unit the unit `mag` when its name
