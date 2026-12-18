@@ -33,8 +33,10 @@ class AtlasService(ForcedPhotometryService):
         ServiceOption(
             name="image_type",
             description="reduced: total flux of the star on the original images, the usual choice for a "
-            "variable star. difference: flux change since a reference image, the usual choice for a "
-            "transient or a star in a crowded field.",
+            "variable star. difference: flux on the image minus the flux in the ATLAS all-sky reference "
+            "(the \"wallpaper\", rebuilt about once a year), not against comparison stars; it can be "
+            "negative and can jump when the wallpaper is replaced. The usual choice for a transient or a "
+            "star in a crowded field.",
             choices=("reduced", "difference"),
             required=True,
         ),

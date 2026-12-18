@@ -52,7 +52,8 @@ def _calibration(code: str, difference: bool) -> PhotDM:
     """
     band = filter_of(code)
     text = (
-        "Photometry on the difference image: flux relative to the reference image. "
+        "Photometry on the difference image: flux on the image minus the flux in the ATLAS all-sky "
+        "reference (the wallpaper), not against comparison stars. "
         if difference
         else "Photometry on the original (reduced) image: total flux. "
     )
@@ -114,7 +115,7 @@ def _build_table(rows: Table, difference: bool) -> Table:
         "Modified Julian Date of the START of the 30 s exposure; the middle is 15 s later. Not corrected "
         "to the Solar System barycentre", "d")
     add("mag", rows["m"], f"phot.mag;em.opt{kind}",
-        ("AB magnitude of the positive excess flux above the reference image, not of the star"
+        ("AB magnitude of the positive excess flux above the wallpaper reference, not of the star"
          if difference else "AB magnitude")
         + ". Empty where flux is zero or negative: ATLAS writes the magnitude of the absolute flux there "
         "with a minus sign. Not meaningful where flux is below about 3 flux_err", "mag", no_magnitude)
@@ -122,7 +123,7 @@ def _build_table(rows: Table, difference: bool) -> Table:
         "mag", no_magnitude)
     add("flux", rows["uJy"], f"phot.flux;em.opt{kind}",
         "Forced PSF photometry: "
-        + ("flux change since the reference image; can be negative" if difference
+        + ("flux on the image minus the flux in the wallpaper reference; can be negative" if difference
            else "total flux on the original image"), "uJy")
     add("flux_err", rows["duJy"], "stat.error;phot.flux;em.opt", "Error of flux", "uJy")
     add("chi_n", rows["chi/N"], "stat.fit.chi2",
@@ -197,8 +198,8 @@ def _warnings(code: str, rows: Table, table: Table, request: ForcedRequest) -> t
     )
     if _is_difference(request):
         rest.append(
-            "The reference images were replaced several times (near MJD 58417 and 58882, and later); the "
-            "flux can jump there."
+            "The wallpaper reference is rebuilt about once a year; the ATLAS FAQ names changes near "
+            "MJD 58417 and 58882 and a c and o replacement on 2026-12-17 19:45 UTC. The flux can jump there."
         )
     return first, " ".join(rest)
 
