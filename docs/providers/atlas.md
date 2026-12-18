@@ -45,8 +45,18 @@ ticket = fp.submit("atlas", position, image_type="reduced")
 | `image_type` | `reduced` or `difference`. You must choose. |
 
 - **`reduced`** gives the total flux on the original images: the usual choice for a variable star.
-- **`difference`** gives the flux change since a reference image: for transients and crowded fields. The reference images
-  were replaced near MJD 58417 and 58882 and later (the FAQ), and the flux can jump there.
+- **`difference`** gives the flux on the image minus the flux in the reference of the same field: for transients and
+  crowded fields. It is not photometry against comparison stars. ATLAS cuts the reference from its all-sky reference
+  images, the "wallpaper", matches it to each image and subtracts it with a modified HOTPANTS (Tonry et al. 2018, PASP
+  130, 064505, arXiv:1802.00879, §VI; Smith et al. 2020, arXiv:2003.09052, §III). A variable star "may be either
+  brighter or fainter than the template image used for subtraction" (the FAQ), so the flux can be negative, and the
+  flux of the star in the reference is not added back. These sources do not say whether the wallpaper is one image or
+  a combination of many.
+- The wallpaper is rebuilt "about once per year" (Smith et al. 2020, §III). The FAQ names the changes near MJD 58417
+  (2018-10-26) and 58882 (2020-02-03); its banner says that the c and o wallpaper was replaced at 2026-12-17 19:45 UTC.
+  Difference fluxes can jump at these dates; reduced fluxes do not depend on the wallpaper.
+- Both kinds are calibrated against reference stars of a catalogue, not against neighbouring stars: Pan-STARRS1 north
+  of Dec −30° and APASS south of it at the time of Tonry et al. 2018 (§VIII).
 
 **Waiting time:**
 
