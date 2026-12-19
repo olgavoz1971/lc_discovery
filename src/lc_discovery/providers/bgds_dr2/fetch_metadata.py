@@ -139,7 +139,7 @@ def _calibrate_photcal(root: ET.Element) -> bool:
     _add_param(group, "zeroPointFlux", repr(calibration["zero_point_flux_jy"]), "double",
                "photDM:PhotCal.zeroPoint.flux.value", "phot.flux;arith.zp", unit="Jy")
     _add_param(group, "zeroPointReferenceMagnitude", "0.0", "double",
-               "photDM:PhotCal.zeroPoint.referenceMagnitudeValue", "phot.mag;arith.zp", unit="mag")
+               "photDM:PhotCal.zeroPoint.referenceMagnitude.value", "phot.mag;arith.zp", unit="mag")
     _add_param(group, "magnitudeSystem", calibration["magnitude_system"], "char",
                "photDM:PhotCal.magnitudeSystem.type", "meta.code")
     description = next((c for c in group if _local(c.tag) == "DESCRIPTION"), None)
