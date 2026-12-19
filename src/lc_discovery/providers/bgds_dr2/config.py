@@ -115,3 +115,74 @@ def adql_matched_position(gdr3_id: int) -> str:
         str: Complete ADQL query string.
     """
     return f"SELECT ra, dec FROM {MATCHED_TABLE} WHERE gdr3_id = {int(gdr3_id)}"
+
+
+# Calibration we add to the photcal group, by the archive's filterIdentifier.
+# Our choice, not GAVO's or the BGDS team's; the sources are in the texts below
+# and in docs/providers/bgds_dr2.md, section 3. Bands not listed here (U, z',
+# narrow bands; not seen so far) are left as the archive serves them.
+PAPER_II = "Hackstein et al. 2015 (2015AN....336..590H, arXiv:1508.01701)"
+PAPER_III = "Blex et al. 2026 (2026AN....34770087B, arXiv:2603.13539)"
+PAPER_IV = "BGDS paper IV (arXiv:2610.38827)"
+_BLAME = (
+    "Calibration added by lc_discovery, not by GAVO or the BGDS team; "
+    "report problems with it to lc_discovery. "
+)
+_PRIMED = (
+    "Filter: the archive gives '{archive}'; we use {svo} (SVO Filter Profile Service) "
+    "because the BGDS papers name the band {band} and give a central wavelength of "
+    "{c2} nm ({paper2}, Table 1) and {c4} nm ({paper4}, Table 1), closer to the primed "
+    "SDSS filter than to SDSS {plain}. {paper3}, section 5.1, says the GDS r' and i' "
+    "filters differ from those of SDSS, so no SVO curve is exact. "
+    "Zero point: 3631.0 Jy at 0 mag, magnitude system AB: F0 of {band} in {paper2}, "
+    "Table 1 (taken there from gemini.edu), which the survey used to turn its fitted "
+    "fluxes into {band} magnitudes (section 4)."
+)
+_LANDOLT = (
+    "Filter: the archive gives '{archive}'; we use {svo} (SVO Filter Profile Service) "
+    "because the survey's {band} magnitudes are Landolt's Johnson-Cousins standard "
+    "magnitudes ({paper2}, section 4), and Bessell's curves are the usual SVO "
+    "realisation of that system. "
+    "Zero point: {zp} Jy at 0 mag, magnitude system Vega: F0 of {band} in {paper2}, "
+    "Table 1 (taken there from gemini.edu). The survey took {band} directly from "
+    "Landolt's magnitudes, so this F0 is not part of its calibration; SVO gives "
+    "{svo_zp} Jy for {svo} (Vega)."
+)
+BAND_CALIBRATION = {
+    "SDSS/r": {
+        "filter_identifier": "SLOAN/SDSS.rprime_filter",
+        "zero_point_flux_jy": 3631.0,
+        "magnitude_system": "AB",
+        "description": _BLAME + _PRIMED.format(
+            archive="SDSS/r", svo="SLOAN/SDSS.rprime_filter", band="r'", plain="r",
+            c2=623, c4=626, paper2=PAPER_II, paper3=PAPER_III, paper4=PAPER_IV,
+        ),
+    },
+    "SDSS/i": {
+        "filter_identifier": "SLOAN/SDSS.iprime_filter",
+        "zero_point_flux_jy": 3631.0,
+        "magnitude_system": "AB",
+        "description": _BLAME + _PRIMED.format(
+            archive="SDSS/i", svo="SLOAN/SDSS.iprime_filter", band="i'", plain="i",
+            c2=764, c4=767, paper2=PAPER_II, paper3=PAPER_III, paper4=PAPER_IV,
+        ),
+    },
+    "Johnson/B": {
+        "filter_identifier": "Generic/Bessell.B",
+        "zero_point_flux_jy": 4266.7,
+        "magnitude_system": "Vega",
+        "description": _BLAME + _LANDOLT.format(
+            archive="Johnson/B", svo="Generic/Bessell.B", band="B", zp="4266.7",
+            svo_zp="3908.4589846433", paper2=PAPER_II,
+        ),
+    },
+    "Johnson/V": {
+        "filter_identifier": "Generic/Bessell.V",
+        "zero_point_flux_jy": 3836.3,
+        "magnitude_system": "Vega",
+        "description": _BLAME + _LANDOLT.format(
+            archive="Johnson/V", svo="Generic/Bessell.V", band="V", zp="3836.3",
+            svo_zp="3630.2172842325", paper2=PAPER_II,
+        ),
+    },
+}

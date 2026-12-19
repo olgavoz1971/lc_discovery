@@ -317,8 +317,11 @@ LAMOST, SDSS (spectra), SPHEREx (spectrophotometry), and the helper modules.
   table (bgds2.ssa_time_series) for this obs_id; the data file left it empty."
   When the SSA row has no id, write the declared null -1. The developer will
   tell GAVO about the empty value.
-- Open: the zero point and magnitude system for rSDSS/iSDSS and the other
-  bands (needed for flux); our text says it is our choice.
+- Zero points (decided 2026-12-19): ours, from 2015AN....336..590H Table 1,
+  with SVO ids `SLOAN/SDSS.rprime_filter`, `SLOAN/SDSS.iprime_filter`,
+  `Generic/Bessell.B`, `Generic/Bessell.V`; see `docs/providers/bgds_dr2.md`, 3.
+- Open: ask GAVO which time frame is right (TCB barycentre in the files,
+  topocentric UTC in the SSA table).
 
 ### Found on the way
 

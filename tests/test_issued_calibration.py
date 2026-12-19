@@ -284,7 +284,6 @@ CASES = {
 # (plugin, start of the light curve's name) -> where it is documented.
 WITHOUT_ZERO_POINTS = {
     ("aavso_aid", ""): "docs/providers/aavso_aid.md, 3.3",
-    ("bgds_dr2", ""): "docs/providers/bgds_dr2.md, 3",
     ("fram", "z"): "docs/providers/fram.md",
     ("fram", "N"): "docs/providers/fram.md",
     ("fram", "U"): "docs/providers/fram.md",

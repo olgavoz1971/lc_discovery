@@ -5,6 +5,7 @@ BGDS-1825-0623-i-276.1811859-7.3869457 as GAVO served it on 2026-12-18.
 """
 
 import io
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
@@ -62,13 +63,23 @@ def test_bgds_gaia_id_lookup_goes_through_matched_and_keeps_that_star(monkeypatc
     assert decode_lc_key(catalog["lc_key"][0])["payload"]["gdr3_id"] == GDR3_ID
 
 
-def test_bgds_fills_empty_params_from_the_ssa_row_and_describes_the_table():
-    """The file leaves gdr3_id and var empty; the points stay as served."""
-    table = parse_single_table(io.BytesIO(enriched()))
+def test_bgds_patch_fills_params_names_the_table_and_adds_our_calibration():
+    """gdr3_id and var come from the SSA row; i' gets our SVO id and AB zero point."""
+    payload = enriched()
+    table = parse_single_table(io.BytesIO(payload))
     params = {param.name: param for param in table.params}
+    group = next(e for e in ET.fromstring(payload).iter() if e.get("ID") == "phot_def")
+    photcal = {e.get("name"): e.get("value") for e in group if e.tag.endswith("PARAM")}
+    group_text = "".join(e.text for e in group if e.tag.endswith("DESCRIPTION"))
 
     assert params["gdr3_id"].value == GDR3_ID
     assert params["var"].value == 0
     assert params["gdr3_id"].description.endswith(FILLED_NOTE)
+    assert table.name == "BGDS-1825-0623-i-276.1811859-7.3869457"
+    assert "archive: instance_i" in table.description
     assert "'MJD Topocentric UTC'" in table.description
+    assert photcal["filterIdentifier"] == "SLOAN/SDSS.iprime_filter"
+    assert photcal["zeroPointFlux"] == "3631.0"
+    assert photcal["magnitudeSystem"] == "AB"
+    assert "not by GAVO" in group_text
     assert len(table.array) == 72

@@ -1,12 +1,16 @@
 """Patches a BGDS DR2 light curve downloaded from its ``accref`` (GAVO DaCHS).
 
-The points, units, TIMESYS and photcal group are issued as GAVO serves them.
-What we change (docs/providers/bgds_dr2.md, 3):
+The points, units and TIMESYS are issued as GAVO serves them. What we change
+(docs/providers/bgds_dr2.md, 3):
 
+- the TABLE is named by its ``obs_id`` instead of the archive's ``instance_<band>``;
 - the ``gdr3_id`` and ``var`` PARAMs, which the files leave empty, are filled
   from the SSA row of the same ``obs_id``, with a note in their DESCRIPTION;
-- the TABLE gets a DESCRIPTION (the files have none) that says what is known
-  to be missing or uncertain; an archive description would be kept before it.
+- for the bands in ``config.BAND_CALIBRATION`` the photcal group gets an SVO
+  filter identifier, a zero point and a magnitude system, with a description of
+  where they come from (our calibration, not GAVO's);
+- the TABLE gets a DESCRIPTION (the files have none) that lists these changes and
+  what is uncertain; an archive description would be kept before it.
 """
 
 from __future__ import annotations
@@ -30,26 +34,125 @@ FILLED_NOTE = (
 )
 
 
-def table_description(obs_id: str) -> str:
+def table_description(obs_id: str, archive_name: str, calibrated: bool) -> str:
     """Returns the DESCRIPTION we give the light curve's TABLE.
 
     Args:
         obs_id (str): BGDS observation id.
+        archive_name (str): TABLE name in the archive file.
+        calibrated (bool): Whether we added the band's calibration.
 
     Returns:
         str: Description text.
     """
+    if calibrated:
+        photometry = (
+            "Photometry: filter identifier, zero point and magnitude system were added "
+            "by lc_discovery, not by GAVO; the photcal group's description says where "
+            "they come from. "
+        )
+    else:
+        photometry = (
+            "Photometry: the archive gives no zero point and no magnitude system for "
+            "this band and lc_discovery adds none, so the magnitudes cannot be converted "
+            "to flux; the filter identifier is the archive's own, not an SVO Filter "
+            "Profile Service identifier. "
+        )
     return (
         f"BGDS DR2 light curve {obs_id}, from the GAVO Data Center "
-        "(ivo://org.gavo.dc/bgds/l2/ssa), issued unchanged except for the gdr3_id and "
-        "var PARAMs (see their descriptions). "
-        "Time: this file declares obs_time as TCB at the barycentre (TIMESYS), but the "
+        "(ivo://org.gavo.dc/bgds/l2/ssa). Changed by lc_discovery: the table name "
+        f"(archive: {archive_name}), the gdr3_id and var PARAMs (see their "
+        "descriptions) and the photcal group. "
+        + photometry
+        + "Time: this file declares obs_time as TCB at the barycentre (TIMESYS), but the "
         "SSA table bgds2.ssa_time_series describes the same values (time_min, time_max) "
-        "as 'MJD Topocentric UTC'; which of the two is right is not confirmed. "
-        "Magnitudes: the archive gives no zero point and no magnitude system, so they "
-        "cannot be converted to flux. The filter identifier is the archive's own "
-        "(for example SDSS/r), not an SVO Filter Profile Service identifier."
+        "as 'MJD Topocentric UTC'; which of the two is right is not confirmed."
     )
+
+
+def _add_param(
+    group: ET.Element,
+    name: str,
+    value: str,
+    datatype: str,
+    utype: str,
+    ucd: str,
+    unit: str | None = None,
+) -> None:
+    """Appends a PARAM to a GROUP.
+
+    Args:
+        group (xml.etree.ElementTree.Element): photcal GROUP.
+        name (str): PARAM name.
+        value (str): PARAM value.
+        datatype (str): VOTable datatype.
+        utype (str): PhotDM utype.
+        ucd (str): UCD.
+        unit (str, optional): Unit.
+    """
+    param = ET.SubElement(group, _tag(group, "PARAM"))
+    param.set("name", name)
+    param.set("datatype", datatype)
+    if datatype == "char":
+        param.set("arraysize", "*")
+    param.set("value", value)
+    if unit:
+        param.set("unit", unit)
+    param.set("utype", utype)
+    param.set("ucd", ucd)
+
+
+def _calibrate_photcal(root: ET.Element) -> bool:
+    """Adds our filter identifier, zero point and magnitude system to the photcal group.
+
+    Args:
+        root (xml.etree.ElementTree.Element): VOTable root.
+
+    Returns:
+        bool: ``True`` when the band is in ``config.BAND_CALIBRATION``.
+
+    Raises:
+        ValueError: When there is not exactly one photcal group with a filter
+            identifier, or the group already has a zero point or magnitude system.
+    """
+    groups = [g for g in root.iter() if _local(g.tag) == "GROUP" and g.get("name") == "photcal"]
+    if len(groups) != 1:
+        raise ValueError(f"{config.DISPLAY_NAME}: expected one photcal group, found {len(groups)}.")
+    group = groups[0]
+    params = [c for c in group if _local(c.tag) == "PARAM"]
+    utypes = {(p.get("utype") or "").lower(): p for p in params}
+    identifier = utypes.get("photdm:photometryfilter.identifier")
+    if identifier is None:
+        raise ValueError(f"{config.DISPLAY_NAME}: photcal group has no filter identifier.")
+    if any("zeropoint" in u or "magnitudesystem" in u for u in utypes):
+        raise ValueError(
+            f"{config.DISPLAY_NAME}: the archive now gives a zero point or magnitude system; "
+            "the plugin's calibration must be reviewed."
+        )
+    archive_id = (identifier.get("value") or "").strip()
+    calibration = config.BAND_CALIBRATION.get(archive_id)
+    if calibration is None:
+        logger.info("%s left photcal unchanged filter=%s", config.DISPLAY_NAME, archive_id)
+        return False
+
+    identifier.set("value", calibration["filter_identifier"])
+    _add_param(group, "zeroPointFlux", repr(calibration["zero_point_flux_jy"]), "double",
+               "photDM:PhotCal.zeroPoint.flux.value", "phot.flux;arith.zp", unit="Jy")
+    _add_param(group, "zeroPointReferenceMagnitude", "0.0", "double",
+               "photDM:PhotCal.zeroPoint.referenceMagnitudeValue", "phot.mag;arith.zp", unit="mag")
+    _add_param(group, "magnitudeSystem", calibration["magnitude_system"], "char",
+               "photDM:PhotCal.magnitudeSystem.type", "meta.code")
+    description = next((c for c in group if _local(c.tag) == "DESCRIPTION"), None)
+    if description is None:
+        description = ET.Element(_tag(group, "DESCRIPTION"))
+        group.insert(0, description)
+    description.text = f"{(description.text or '').strip()} {calibration['description']}".strip()
+    logger.info(
+        "%s calibrated filter=%s as %s zp=%s Jy %s",
+        config.DISPLAY_NAME, archive_id, calibration["filter_identifier"],
+        calibration["zero_point_flux_jy"], calibration["magnitude_system"],
+    )
+    return True
 
 
 def _local(tag: str) -> str:
@@ -129,8 +232,8 @@ def enrich_votable(
         bytes: Patched VOTable.
 
     Raises:
-        ValueError: When the document is not XML, has no TABLE, or lacks the
-            ``gdr3_id`` or ``var`` PARAM.
+        ValueError: When the document is not XML, has no TABLE, lacks the
+            ``gdr3_id`` or ``var`` PARAM, or its photcal group is not as expected.
     """
     try:
         root = ET.fromstring(payload)
@@ -141,14 +244,19 @@ def enrich_votable(
     if table is None:
         raise ValueError(f"{config.DISPLAY_NAME}: retrieved lightcurve has no TABLE.")
 
+    if not obs_id:
+        raise ValueError(f"{config.DISPLAY_NAME}: obs_id is needed to name the table.")
     _fill_param(table, "gdr3_id", gdr3_id)
     _fill_param(table, "var", var)
+    calibrated = _calibrate_photcal(root)
+    archive_name = table.get("name") or ""
+    table.set("name", obs_id)
     description = next((c for c in table if _local(c.tag) == "DESCRIPTION"), None)
     if description is None:
         description = ET.Element(_tag(table, "DESCRIPTION"))
         table.insert(0, description)
     archive_text = (description.text or "").strip()
-    description.text = f"{archive_text} {table_description(obs_id)}".strip()
+    description.text = f"{archive_text} {table_description(obs_id, archive_name, calibrated)}".strip()
 
     for prefix, uri in _NAMESPACES.items():
         ET.register_namespace(prefix, uri)
