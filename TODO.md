@@ -2,6 +2,13 @@
 
 Open tickets for lc_discovery. Newest first.
 
+## Proposed annotation in our issued light curves (opened 2026-12-21)
+
+The ticket is in volightcurve `TODO.md`. Part 2 there touches the plugins here:
+each plugin declares its measurements. Gaia DR4 gets two `Pogson` groups, one per
+published zero point (v3.4 and v3.5), plus a `LinearFlux` group in Jy.
+Branch `proposed-annotation`, as in volightcurve.
+
 ## Ideas from lcserver: improve and extend lc_discovery (opened 2026-12-15)
 
 Source: `https://github.com/karpov-sv/lcserver`, read at commit `cf67ead`
