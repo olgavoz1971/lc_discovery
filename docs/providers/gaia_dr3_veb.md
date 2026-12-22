@@ -35,15 +35,13 @@ The points are not in the TAP result. Retrieval downloads the `accref` URL from 
 The flux column is in electron/s (`s**-1`). The file carries a flux zero
 point in Jy. That value and its unit are discarded for the filters below.
 The flux zero point is set to `1` `s**-1`, with UCD `phot.flux` (the archive
-gives `phot.mag;arith.zp`). The magnitude zero points, in the PARAM
-`referenceMagnitude` with UCD `phot.mag` (Proposal 3.3), are from Riello et al.
-2021, A&A 649, A3 (2021A&A...649A...3R):
-
-| Filter identifier | `zp_mag` |
-|-------------------|----------|
-| `GAIA/GAIA3.G` | `25.6874` mag |
-| `GAIA/GAIA3.Gbp` | `25.3385` mag |
-| `GAIA/GAIA3.Grp` | `24.7479` mag |
+gives `phot.mag;arith.zp`). The magnitude zero point, in the PARAM
+`referenceMagnitude` with UCD `phot.mag` (Proposal 3.3), is copied unchanged
+from the file's own TABLE PARAM `zero_point_vegamag` (unit `mag`). This is
+done for the filters `GAIA/GAIA3.G`, `GAIA/GAIA3.Gbp` and `GAIA/GAIA3.Grp`.
+For example, the recorded BP file gives `zero_point_vegamag` =
+`25.3385422158` mag. Retrieval stops with an error if that PARAM is missing,
+empty or not in `mag`.
 
 The archive table name and description are kept. Facility is set to
 `Gaia` and instrument to `Gaia`, from this provider's config. The

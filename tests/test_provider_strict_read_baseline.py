@@ -84,7 +84,7 @@ def _personal_issued() -> bytes:
 #          {column: (filter, zero-point magnitude, zero-point flux, its unit, magnitude system)})
 EXPECTED = {
     "gaia_dr3_veb": (_veb_issued, ("TCB", "BARYCENTER", 2455197.5), {
-        "phot": ("GAIA/GAIA3.Gbp", 25.3385, 1.0, "1 / s", "Vega")}),
+        "phot": ("GAIA/GAIA3.Gbp", 25.3385422158, 1.0, "1 / s", "Vega")}),
     "ztf": (_ztf_issued, ("UTC", "HELIOCENTER", 0.0), {
         "mag": ("Palomar/ZTF.i", 0.0, 3631.0, "Jy", "AB")}),
     "tess": (_tess_issued, ("TDB", "BARYCENTER", 2400000.5), {

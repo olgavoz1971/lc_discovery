@@ -66,6 +66,31 @@ _MEASURE_NOTE = (
 )
 
 
+def _archive_zero_point(table: ET.Element) -> str:
+    """Returns the file's own magnitude zero point, as the archive wrote it.
+
+    Args:
+        table (xml.etree.ElementTree.Element): The light-curve TABLE.
+
+    Returns:
+        str: The ``zero_point_vegamag`` PARAM value, unchanged.
+
+    Raises:
+        ValueError: If the PARAM is missing, empty or not in ``mag``.
+    """
+    param = _param(table, config.GAIA_DR3_ZP_MAG_PARAM)
+    if param is None:
+        raise ValueError(f"{config.DISPLAY_NAME}: the file has no {config.GAIA_DR3_ZP_MAG_PARAM} PARAM.")
+    value = str(param.get("value") or "").strip()
+    unit = str(param.get("unit") or "").strip()
+    if not value or unit != config.GAIA_DR3_ZP_MAG_UNIT:
+        raise ValueError(
+            f"{config.DISPLAY_NAME}: {config.GAIA_DR3_ZP_MAG_PARAM} is value={value!r} unit={unit!r};"
+            f" expected a value in {config.GAIA_DR3_ZP_MAG_UNIT}."
+        )
+    return value
+
+
 def _tag(parent: ET.Element, local: str) -> str:
     """Returns a child tag in the parent's namespace when the parent has one."""
     return f"{{{_VOTABLE_NS}}}{local}" if parent.tag.startswith("{") else local
@@ -177,8 +202,9 @@ def enrich_votable(payload: bytes) -> bytes:
         if filter_param is None:
             continue
         filter_id = str(filter_param.get("value") or "").strip()
-        if filter_id not in config.GAIA_DR3_ZP_MAG_BY_FILTER_IDENTIFIER:
+        if filter_id not in config.GAIA_DR3_FILTER_IDENTIFIERS:
             continue
+        zp_mag = _archive_zero_point(table)
         flux = _param(group, "zeroPointFlux")
         if flux is None:
             tag = f"{{{_VOTABLE_NS}}}PARAM" if group.tag.startswith("{") else "PARAM"
@@ -195,18 +221,18 @@ def enrich_votable(payload: bytes) -> bytes:
             mag.set("datatype", "double")
         mag.set("name", "referenceMagnitude")
         mag.set("ucd", "phot.mag")
-        mag.set("value", str(config.GAIA_DR3_ZP_MAG_BY_FILTER_IDENTIFIER[filter_id]))
+        mag.set("value", zp_mag)
         mag.set("unit", config.GAIA_DR3_ZP_MAG_UNIT)
         mag.set("utype", "photDM:PhotCal.zeroPoint.referenceMagnitude.value")
         logger.info(
-            "%s replaced zero points filter=%s zp_flux=%s %s zp_mag=%s %s (%s)",
+            "%s replaced zero points filter=%s zp_flux=%s %s zp_mag=%s %s (from %s)",
             config.DISPLAY_NAME,
             filter_id,
             config.GAIA_DR3_ZP_FLUX,
             config.GAIA_DR3_ZP_FLUX_UNIT,
-            config.GAIA_DR3_ZP_MAG_BY_FILTER_IDENTIFIER[filter_id],
+            zp_mag,
             config.GAIA_DR3_ZP_MAG_UNIT,
-            config.GAIA_DR3_ZP_SOURCE,
+            config.GAIA_DR3_ZP_MAG_PARAM,
         )
 
     if len(photcal_groups) == 1:
