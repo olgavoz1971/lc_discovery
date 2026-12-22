@@ -47,9 +47,18 @@ The issued light curve keeps one time column: `hjd` when the download has it, ot
 
 `magerr` is written as `mag_err`. `catflags` is written as `catflag`. The other kept names are unchanged. The download is the IRSA VOTable. Each kept column copies the `ucd`, unit, datatype, and description from the IRSA FIELD of the source column. Those values are not set in this plugin. `hmjd` is not in that file, so a `hmjd` column has no UCD and no description unless IRSA supplies them.
 
-`mag` and `mag_err` share the photcal group. Filter identifiers are `Palomar/ZTF.g`, `Palomar/ZTF.r`, and `Palomar/ZTF.i`. Magnitude system AB, flux zero point `3631` Jy, magnitude zero point `0.0` mag.
+Only `mag` has a PHOTCAL group: a PHOTCAL group lists values, not errors (Proposal 3.3). Filter identifiers are `Palomar/ZTF.g`, `Palomar/ZTF.r`, and `Palomar/ZTF.i`. Magnitude system AB, flux zero point `3631` Jy, magnitude zero point `0.0` mag.
 
 Kept columns: `oid`, `hjd` (or `hmjd`), `mag`, `mag_err`, `catflag`, `chi`, `sharp`, `field`, `ccdid`, `qid`, `limitmag`, `exptime`, `airmass`. `exptime` ("Exposure time from scheduler", s) and `airmass` ("Airmass at approximately the center of the focal plane at time of exposure") are kept for users who check trends; their declared UCDs (`time.duration;obs.exposure`, `obs.airMass`) keep them from being read as time, photometry or label columns.
+
+The issued file has one measure group (Proposal 3.2). The roles are on its FIELDrefs; the columns keep their own UCDs:
+
+- `hjd` (or `hmjd`): `time.epoch`;
+- `mag`: `phot.mag`; `mag_err`: `stat.error;phot.mag`;
+- `catflag`: `meta.code.qual`, the quality flag. This is a choice of lc_discovery: IRSA declares `meta.code`. Section 2 gives the bit 15 rule;
+- `chi`, `sharp`, `limitmag`, `exptime`, `airmass`: ancillary members, each with the issued UCD of its column as role. They are not values (Proposal 3.5).
+
+`oid`, `field`, `ccdid` and `qid` are identifiers and are not members. An ancillary column with no UCD in the IRSA download stops the issue with an error, because it would have no role.
 
 The light curve has no flux columns and no other magnitude. The ZTF public data release notes (https://irsa.ipac.caltech.edu/data/ZTF/docs/releases/ztf_release_notes_latest, Public Data Release 24, last updated 2026-01-21), Section 10:
 

@@ -208,7 +208,17 @@ def test_fetch_lightcurve_builds_mag_native_volc(monkeypatch, provider):
     assert "mag_err" in volc.colnames
     assert "catflag" in volc.colnames
     assert list(volc.table["oid"]) == [oid, oid]
-    assert volc.photdms["mag_err"].photcal is volc.photdms["mag"].photcal
+    # One measure group; only mag has a PHOTCAL group (proposal 3.3).
+    from volightcurve import VOLightCurve
+
+    curve = VOLightCurve(io.BytesIO(payload), strict=True)
+    assert set(curve.calibrations) == {"mag"}
+    [measurement] = curve.measurements
+    assert measurement.values() == ["mag"]
+    assert measurement.columns("time") == ["hjd"]
+    assert measurement.columns("flag") == ["catflag"]
+    assert sorted(measurement.columns("ancillary")) == ["airmass", "chi", "exptime", "limitmag", "sharp"]
+    assert curve.error_link("mag").column == "mag_err"
     assert list(volc.table["exptime"]) == [30.0, 30.0]
     assert list(volc.table["airmass"]) == pytest.approx([1.2, 1.3])
     # The XML writer wraps long DESCRIPTION lines, even inside words: compare without spaces.
@@ -269,7 +279,7 @@ def test_issued_through_the_core_keeps_hex_cells_and_empty_errors():
     }
     payload = votable_from_epochs(frame, filtercode="zr", ra_deg=10.0, dec_deg=20.0)
     xml = payload.decode("utf-8")
-    assert xml.count("<GROUP ") == 1
+    assert xml.count("<GROUP ") == 2  # the PHOTCAL group of mag and the measure group
     from issued import load_issued
 
     volc = load_issued(payload)

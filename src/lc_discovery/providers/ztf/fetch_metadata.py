@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from astropy import units as u
 from astropy.table import MaskedColumn, Table
-from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
 
 from lc_discovery.discovery_fetch_context import (
     DiscoveryFetchContext,
@@ -39,6 +39,24 @@ _COLUMNS = (
     ("limitmag", "limitmag"),
     ("exptime", "exptime"),
     ("airmass", "airmass"),
+)
+# Roles in the measure group (proposal 3.2). ``catflag`` is the quality flag: a choice
+# of lc_discovery, IRSA declares ``meta.code``. ``None``: the role is the issued column
+# UCD (an ancillary member). ``oid``, ``field``, ``ccdid`` and ``qid`` are not members.
+_ROLES = {
+    "mag": "phot.mag",
+    "mag_err": "stat.error;phot.mag",
+    "catflag": "meta.code.qual",
+    "chi": None,
+    "sharp": None,
+    "limitmag": None,
+    "exptime": None,
+    "airmass": None,
+}
+_MEASUREMENT_NOTE = (
+    "catflag is the quality flag of mag (UCD meta.code.qual, a choice of lc_discovery; "
+    "IRSA declares meta.code). chi, sharp, limitmag, exptime and airmass are ancillary, "
+    "not values."
 )
 _INTEGRAL_DATATYPES = {"long", "int", "short", "unsignedByte", "unsignedShort", "unsignedInt"}
 # VOTable datatype of the IRSA FIELD to the numpy type of the issued column.
@@ -161,7 +179,8 @@ def votable_from_epochs(
         ra=None if ra_deg is None else float(ra_deg),
         dec=None if dec_deg is None else float(dec_deg),
         binary=False,
-        photdms={"mag": calibration, "mag_err": calibration},
+        calibrations={"mag": [calibration]},
+        measurements=[_measurement(out, time_source)],
     )
     logger.info(
         "%s issued filter=%s n_rows=%s time=%s",
@@ -171,6 +190,29 @@ def votable_from_epochs(
         time_source,
     )
     return buffer.getvalue()
+
+
+def _measurement(out: Table, time_source: str) -> Measurement:
+    """Builds the one measure group of the issued light curve.
+
+    Args:
+        out (Table): Issued columns, with their UCDs in ``info.meta``.
+        time_source (str): ``hjd`` or ``hmjd``.
+
+    Returns:
+        Measurement: Time, ``mag``, its error, the flag and the ancillary members.
+
+    Raises:
+        ValueError: An ancillary column has no UCD, so it has no role.
+    """
+    members = {time_source: "time.epoch"}
+    for name, role in _ROLES.items():
+        if role is None:
+            role = (out[name].info.meta or {}).get("ucd")
+            if not role:
+                raise ValueError(f"{config.DISPLAY_NAME}: column {name} has no UCD, so it has no role.")
+        members[name] = role
+    return Measurement(members, description=_MEASUREMENT_NOTE)
 
 
 def _column_from_cells(name: str, texts: list[str], datatype: str) -> MaskedColumn:
