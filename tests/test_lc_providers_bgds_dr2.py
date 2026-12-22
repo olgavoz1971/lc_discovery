@@ -81,5 +81,18 @@ def test_bgds_patch_fills_params_names_the_table_and_adds_our_calibration():
     assert photcal["filterIdentifier"] == "SLOAN/SDSS.iprime_filter"
     assert photcal["zeroPointFlux"] == "3631.0"
     assert photcal["magnitudeSystem"] == "AB"
+    assert photcal["referenceMagnitude"] == "0.0"
+    assert (group.get("ucd"), group.get("utype")) == ("phot", "PhotDM:PhotCal")
     assert "not by GAVO" in group_text
     assert len(table.array) == 72
+    # The measure group we add: time, value and error; stamp_url is not a member.
+    from volightcurve import VOLightCurve
+
+    curve = VOLightCurve(io.BytesIO(payload), strict=True)
+    assert curve.measurements_from == "measure_groups"
+    [measurement] = curve.measurements
+    assert measurement.values() == ["phot"]
+    assert measurement.columns("time") == ["obs_time"]
+    assert curve.error_link("phot").column == "mag_error"
+    [photdm] = curve.calibrations["phot"]
+    assert photdm.photcal.zp_flux.value == 3631.0

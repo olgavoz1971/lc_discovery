@@ -95,6 +95,17 @@ The points, units and TIMESYS are issued as served.
     they are left as served, and the table description says they have no
     zero point. A file that already has a zero point or magnitude system
     stops the plugin, so the calibration is reviewed.
+  - The PARAMs we add follow the Proposal (section 3.3): `zeroPointFlux` with
+    UCD `phot.flux.density;arith.zp` (its unit is Jy) and `referenceMagnitude`
+    0.0 with UCD `phot.mag`.
+  - The group gets `ucd="phot"` and `utype="PhotDM:PhotCal"` (Proposal 3.1),
+    in every band; GAVO's group has neither. Its `name` stays `photcal`. A
+    file whose group already has another `ucd` or `utype` stops the plugin.
+- Measure group (Proposal 3.2): added after the photcal group in every band,
+  with time `obs_time` (`time.epoch`), value `phot` (`phot.mag`) and error
+  `mag_error` (`stat.error;phot.mag`). `stamp_url` is not a member. A file
+  that already has a measure group stops the plugin. The MIVOT block of GAVO
+  is kept unchanged.
 - The TABLE gets a DESCRIPTION (the files have none) listing these changes
   and the time-frame doubt: the file declares TCB at the barycentre
   (`<TIMESYS refposition="BARYCENTER" timeorigin="2400000.5" timescale="TCB"/>`),
