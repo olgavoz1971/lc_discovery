@@ -89,7 +89,7 @@ the whole mission:
 
 `None` means unknown. It is never a reason to skip a mission.
 
-An agent reads the coverage before searching; the rules are in `.cursor/skills/lc-discovery/SKILL.md` (section "Coverage of a mission"). The coverage values are produced by the developer tools in `tools/` (extra `tools`). To see a mission's sky footprint on a real survey, `python -m lc_discovery.coverage_view <mission_id>` writes an Aladin Lite page (optional extra `coverage`; semi-internal; viewing needs internet).
+An agent reads the coverage before searching; the rules are in `.cursor/skills/lc-discovery/SKILL.md` (section "Coverage of a mission"). The coverage values are produced by the developer tools in `tools/` (extra `tools`). To see a mission's sky footprint on a real survey, see the example [See where a mission looks on the sky](#see-where-a-mission-looks-on-the-sky).
 
 To see which missions may have data at a position, `lc_discovery.coverage_check.coverage_at(ra_deg, dec_deg, time_start_mjd=None, time_end_mjd=None)` compares the position (not a cone) and the time interval with every declared coverage, without asking any archive (extra `coverage`, for mocpy). Each mission gets `inside` (may have data, not a check for the star), `outside` (a declared coverage excludes it) or `unknown` (nothing excludes it, but a needed coverage is not declared), and a short reason.
 
@@ -402,6 +402,38 @@ table = vot_table.to_table()
 `verify="ignore"` avoids treating VOTable 1.5 warnings as failures.
 Astropy’s VOTable reader is written for versions 1.1–1.4; this archive
 product is 1.5.
+
+### See where a mission looks on the sky
+
+One command writes an HTML page that draws a mission's spatial coverage
+(its MOC, `coverage.spatial`) over a sky survey in Aladin Lite. It needs
+the extra `coverage` (mocpy): `pip install -e ".[coverage]"`.
+
+```bash
+python -m lc_discovery.coverage_view gaia_dr2_gavo --out-dir maps
+```
+
+This writes `maps/gaia_dr2_gavo.html`; open it in a browser. More
+than one mission can be given, and `--all` writes a page for every
+mission:
+
+```bash
+python -m lc_discovery.coverage_view kepler_k2 tess --out-dir maps
+python -m lc_discovery.coverage_view --all --out-dir maps
+```
+
+`--survey` sets the background HiPS survey (default `P/DSS2/color`).
+Without `--out-dir` the pages go to the current directory.
+
+A mission whose `coverage.spatial` is `None` has no map. Asked for by
+name, it stops the command with an error. With `--all` it is skipped
+with a warning.
+
+Viewing needs internet access: Aladin Lite v3 and the survey images are
+loaded from the CDS servers. Aladin Lite v3 can use a lot of CPU, so
+open one page at a time and close it when you have finished.
+
+This command is semi-internal: its options may change.
 
 ## Discovery process and provider notes
 
