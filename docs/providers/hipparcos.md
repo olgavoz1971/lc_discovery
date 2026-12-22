@@ -136,6 +136,12 @@ header to 0.00005 mag for all of them.
 Bit 6 marks disturbed transits too. The catalogue accepted them, although "ideally" they should have been
 excluded (Field HH5). So `is_accepted` is 1 for them.
 
+### The measure group
+
+One measure group (Proposal 3.2): time `time`, value `mag`, error `mag_err`, and two quality flags
+(`meta.code.qual`, Proposal 3.2 allows several): `flag`, the archive's, and `is_accepted`, ours. The column
+`is_accepted` keeps its own UCD `meta.code`; its role in the group is a flag.
+
 ### Other parts of the file
 
 - **Parameters:** `object_name`; `ra` and `dec` with a COOSYS element (ICRS, J1991.25); `hp_median`; `v_i`, the
@@ -159,7 +165,7 @@ excluded (Field HH5). So `is_accepted` is 1 for them.
 
 The numbers are from the SVO Filter Profile Service (2026-12-16). **The zero point in Jy is our choice,** the
 archive gives none. Volume 1, Section 1.3, defines the magnitudes by Hp = 0 for V = 0 and B-V = 0. The file
-says both.
+says both. The PHOTCAL group lists `mag` only; `mag_err` is in no PHOTCAL group (Proposal 3.3).
 
 ## 5. Coverage
 

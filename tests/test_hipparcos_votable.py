@@ -55,7 +55,11 @@ def test_time_and_epoch_share_one_time_system(monkeypatch):
 
 def test_calibration_and_labels(monkeypatch):
     curve = VOLightCurve(io.BytesIO(issue(monkeypatch)))
-    photdm = curve.photdms["mag"]
+    [photdm] = curve.calibrations["mag"]
+    assert set(curve.calibrations) == {"mag"}
+    [measurement] = curve.measurements
+    assert measurement.columns("time") == ["time"]
+    assert sorted(measurement.columns("flag")) == ["flag", "is_accepted"]
     assert photdm.filter.filter_id == "Hipparcos/Hipparcos.Hp"
     assert photdm.photcal.zp_flux.value == pytest.approx(3680.7937462485) and photdm.photcal.mag_sys == "Vega"
     assert curve.error_link("mag").column == "mag_err"

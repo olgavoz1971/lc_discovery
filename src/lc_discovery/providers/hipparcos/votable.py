@@ -10,7 +10,7 @@ import io
 import logging
 
 import numpy as np
-from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
 
 from lc_discovery.providers.hipparcos import config
 from lc_discovery.providers.hipparcos.lightcurve import HipLightcurve
@@ -18,10 +18,20 @@ from lc_discovery.providers.hipparcos.lightcurve import HipLightcurve
 logger = logging.getLogger(__name__)
 
 _COOSYS_ID = "system"
+# The measure group (proposal 3.2). flag is the archive's quality flag (HT4); is_accepted,
+# derived by lc_discovery from flag, is a second flag (proposal 3.2 allows several).
+_MEASUREMENT = Measurement(
+    {"time": "time.epoch", "mag": "phot.mag", "mag_err": "stat.error;phot.mag",
+     "flag": "meta.code.qual", "is_accepted": "meta.code.qual"},
+    description=(
+        "Two quality flags: flag is the archive's (HT4); is_accepted is calculated by "
+        "lc_discovery from flag."
+    ),
+)
 
 
 def _calibration() -> PhotDM:
-    """Builds the calibration of ``mag`` and ``mag_err``."""
+    """Builds the calibration of ``mag`` (a PHOTCAL group lists values only)."""
     return PhotDM(
         photcal=PhotCal(
             zp_flux=config.FILTER_ZP_FLUX_JY,
@@ -30,7 +40,7 @@ def _calibration() -> PhotDM:
             zp_mag_unit="mag",
             mag_sys=config.MAG_SYS,
             description=(
-                "Calibration of mag and mag_err. The zero point in Jy is a choice of lc_discovery, "
+                "Calibration of mag. The zero point in Jy is a choice of lc_discovery, "
                 "the archive gives none: filter Hipparcos/Hipparcos.Hp of the SVO Filter Profile "
                 "Service, Vega system. The Hipparcos Catalogue, Volume 1, Section 1.3, defines the "
                 f"magnitudes by: Hp = 0 for V = 0 and B-V = 0 ({config.CATALOGUE_PAGE_URL} )."
@@ -195,7 +205,8 @@ def issue_votable(curve: HipLightcurve, position: tuple[float, float] | None) ->
         coosys_id=_COOSYS_ID,
         coosys_system="ICRS" if position is not None else None,
         coosys_epoch="J1991.25" if position is not None else None,
-        photdms=dict.fromkeys(("mag", "mag_err"), _calibration()),
+        calibrations={"mag": [_calibration()]},
+        measurements=[_MEASUREMENT],
         infos=[
             {"name": "data_warnings", "value": warnings},
             {"name": "source", "value": f"{config.LIGHTCURVE_URL}?hipepId={header.hip}", "ucd": "meta.ref.url",
