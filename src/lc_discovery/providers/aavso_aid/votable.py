@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 from astropy.table import MaskedColumn, Table
-from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
 
 from lc_discovery.errors import ProviderResponseFormatError
 from lc_discovery.providers.aavso_aid import config
@@ -113,7 +113,10 @@ COLUMN_SPECS: dict[str, ColumnSpec] = {
     "credit": ColumnSpec("text", "Organisation credited for the observation, when given (TO CONFIRM)."),
     "obsID": ColumnSpec("text", "AAVSO identifier of the observation.", "meta.id"),
     "fainterThan": ColumnSpec(
-        "short", "1 when mag is an upper limit (the star was fainter), 0 otherwise.", "meta.code"
+        "short",
+        "1 when mag is an upper limit (the star was fainter), 0 otherwise. UCD "
+        "meta.code.error;phot.mag (limit flag of a magnitude, UCD list 1.6), a choice of lc_discovery.",
+        "meta.code.error;phot.mag",
     ),
     "obsType": ColumnSpec(
         "text", "Observation type (values seen: CCD, Visual, DSLR, PTG, PEP, VISDIG).", "meta.code"
@@ -124,6 +127,16 @@ COLUMN_SPECS: dict[str, ColumnSpec] = {
 }
 
 assert tuple(COLUMN_SPECS) == config.EXPECTED_COLUMNS
+
+# Members of the measure group (proposal 3.2). The roles are those of COLUMN_SPECS, so they
+# stay when a column is issued as text without its UCD. val is the quality flag;
+# fainterThan, transformed and airmass are ancillary. obsType, cmag, kmag and the ids are
+# not members.
+MEASURE_MEMBERS = ("JD", "mag", "uncert", "val", "fainterThan", "transformed", "airmass")
+_MEASUREMENT_NOTE = (
+    "val is the AAVSO validation flag of mag. fainterThan, transformed and airmass are "
+    "ancillary, not values: when fainterThan is 1, mag is an upper limit."
+)
 
 
 @dataclass(frozen=True)
@@ -341,7 +354,11 @@ def issue_votable(rows: list[list[str]], context: IssueContext) -> bytes:
         timescale="UNKNOWN",
         timeorigin=0.0,
         binary=False,
-        photdms={"mag": calibration, "uncert": calibration},
+        calibrations={"mag": [calibration]},
+        measurements=[
+            Measurement({name: COLUMN_SPECS[name].ucd for name in MEASURE_MEMBERS},
+                        description=_MEASUREMENT_NOTE)
+        ],
         infos=infos,
         table_params=params,
         table_description=(

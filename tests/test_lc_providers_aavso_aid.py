@@ -237,20 +237,30 @@ def test_issued_votable_keeps_all_columns_and_states_unknown_time(offline):
     assert times.scale == "local" and times.jd[0] == pytest.approx(2460300.26667)
     assert any("declared UNKNOWN" in text for text in volc.time_problems())
     assert volc.get_mag_colnames() == ["mag"]
-    photcal = volc.photdms["mag"].photcal
+    [photdm] = volc.calibrations["mag"]
+    photcal = photdm.photcal
     assert photcal.photometry_filter.filter_id is None
     assert photcal.photometry_filter.name == "Vis."
-    assert photcal.zp_mag is None and photcal.zp_flux is None
+    # No zero point is written; the reader shows the PhotDM 1.1 default reference (0 mag) as a default.
+    assert photcal.zp_flux is None and photcal.zero_point.reference_is_default
     assert "no zero point" in " ".join(photcal.description.split())
     # 'None' and empty uncert texts become null
     assert volc.table["uncert"].mask.all()
     assert "Ripero, Jose" in list(volc.table["obsName"])
+    # One measure group; only mag has a PHOTCAL group.
+    assert set(volc.calibrations) == {"mag"}
+    [measurement] = volc.measurements
+    assert measurement.values() == ["mag"]
+    assert measurement.columns("flag") == ["val"]
+    assert sorted(measurement.columns("ancillary")) == ["airmass", "fainterThan", "transformed"]
+    assert volc.error_link("mag").column == "uncert"
 
 
 def test_issued_votable_v_band_has_filter_identifier_and_texts(offline):
     payload = _fetch_band("V")
     volc = read_lightcurve(io.BytesIO(payload), filename="aavso.vot", strict=True)
-    assert volc.photdms["mag"].photcal.photometry_filter.filter_id == "Generic/Bessell.V"
+    [photdm] = volc.calibrations["mag"]
+    assert photdm.photcal.photometry_filter.filter_id == "Generic/Bessell.V"
     text = payload.decode("utf-8")
     assert 'name="facility_keyword" value="AAVSO (AID)"' in text
     assert "We gratefully acknowledge the contributions of the AAVSO observer community" in text
@@ -260,6 +270,7 @@ def test_issued_votable_v_band_has_filter_identifier_and_texts(offline):
     ucds = {field.name: field.ucd for field in table.fields}
     assert ucds["JD"] == "time.epoch" and ucds["mag"] == "phot.mag"
     assert not ucds["cmag"] and not ucds["kmag"]
+    assert ucds["fainterThan"] == "meta.code.error;phot.mag"
     params = {param.name: param for param in table.params}
     assert all((param.description or "").strip() for param in params.values())
     assert "period" not in params and "epoch" not in params

@@ -127,7 +127,8 @@ caller that builds an Astropy `Time` itself should do the same: `UNKNOWN` to `lo
 | `JD` | double | `time.epoch` | `d` |
 | `mag` | double | `phot.mag` | `mag` |
 | `uncert` | double | `stat.error;phot.mag` | `mag` |
-| `transformed`, `fainterThan` | short | `meta.code` | |
+| `transformed` | short | `meta.code` | |
+| `fainterThan` | short | `meta.code.error;phot.mag` | |
 | `airmass` | double | `obs.airMass` | |
 | `cmag`, `kmag` | double | none | `mag` |
 | `band` | text | `instr.filter` | |
@@ -142,9 +143,16 @@ the target. Observer names and countries (`obsName`, `obsCountry`) are kept as A
 publishes them. Every FIELD has a description (`votable.py`, `COLUMN_SPECS`); meanings that
 were not confirmed from AAVSO documentation are marked `TO CONFIRM` there.
 
+`fainterThan` is 1 when `mag` is an upper limit. Its UCD `meta.code.error;phot.mag` is a choice of
+lc_discovery: the UCD list 1.6 defines `meta.code.error` as "Limit uncertainty error flag".
+
+**The measure group (Proposal 3.2).** There is one: time `JD`, value `mag`, error `uncert`, and `val`
+as the flag (`meta.code.qual`). `fainterThan`, `transformed` and `airmass` are ancillary members with
+the UCDs of the table above. `obsType`, `cmag`, `kmag`, the ids and the text columns are not members.
+
 ### 3.3 Photometry calibration
 
-One PhotCal GROUP, referenced by `mag` and `uncert`. **No zero point**: AAVSO publishes
+One PhotCal GROUP, referenced by `mag` only (a PhotCal group lists values, Proposal 3.3). **No zero point**: AAVSO publishes
 magnitudes only. `photDM:PhotometryFilter.name` is the AAVSO band. `filterIdentifier` comes
 from a hardcoded map in `config.py` (`AAVSO_BAND_FILTER_IDENTIFIER`), reviewed and extended by
 hand. The starting map holds only ids found both in the
