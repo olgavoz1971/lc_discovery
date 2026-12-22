@@ -164,12 +164,19 @@ def test_columns(v3):
 
 def test_each_type_has_its_own_calibration_and_the_time_is_barycentric(v3):
     lightcurve = VOLightCurve(io.BytesIO(fetch()))
-    photdms = lightcurve.photdms
+    calibrations = lightcurve.calibrations
     for suffix in ("", "_sub", "_sub_ref"):
-        group = photdms[f"flux{suffix}"]
-        assert photdms[f"mag{suffix}"] is group and photdms[f"flux{suffix}_err"] is group
+        [group] = calibrations[f"flux{suffix}"]
+        assert calibrations[f"mag{suffix}"] == [group]
         assert group.photcal.zp_flux.value == 3631.0
-    assert len({id(photdms[f"flux{suffix}"]) for suffix in ("", "_sub", "_sub_ref")}) == 3
+    assert len({id(calibrations[f"flux{suffix}"][0]) for suffix in ("", "_sub", "_sub_ref")}) == 3
+    # One measurement per type: flux and mag are one value; the limit is ancillary.
+    by_flux = {measurement.values()[0]: measurement for measurement in lightcurve.measurements}
+    assert sorted(by_flux) == ["flux", "flux_sub", "flux_sub_ref"]
+    red = by_flux["flux"]
+    assert red.values() == ["flux", "mag"]
+    assert red.owner_of("mag_err") == "mag" and red.columns("time") == ["bjd"]
+    assert red.role("limit") == "ancillary" and red.columns("flag") == ["quality"]
     assert lightcurve.list_label_candidates()[0] == "camera"
     assert lightcurve.get_flux_colnames() == ["flux", "flux_sub", "flux_sub_ref"]
     timesys = parse(io.BytesIO(fetch())).resources[0].time_systems[0]
@@ -185,7 +192,7 @@ def test_each_type_has_its_own_calibration_and_the_time_is_barycentric(v3):
 )
 def test_calibration_says_where_its_values_come_from(v3, band, zero_point, identifier, origin):
     text = fetch(band=band).decode()
-    groups = re.findall(r'<GROUP[^>]*name="photcal.*?</GROUP>', text, flags=re.S)
+    groups = re.findall(r'<GROUP[^>]*name="photcal.*?</GROUP>', text, flags=re.S | re.I)
     assert groups
     for group in groups:
         assert f'value="{zero_point}' in group and f'value="{identifier}"' in group

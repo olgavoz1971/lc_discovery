@@ -6,7 +6,7 @@ import io
 import logging
 
 from astropy.table import Column, MaskedColumn, Table
-from volightcurve import PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import Measurement, PhotDM, PhotometryFilter, write_vo_lightcurve
 
 from lc_discovery.providers.asassn import config
 from lc_discovery.providers.asassn.v3_lightcurve import V3Lightcurve, band_photcal
@@ -72,6 +72,18 @@ _DESCRIPTIONS = {
     },
 }
 
+# Role of each V3 column in the measurement of its photometry type (proposal 3.2).
+# The limit is the detection threshold of the image, an ancillary member (_ucd).
+_ROLES = {
+    "flux": "phot.flux",
+    "flux_err": "stat.error;phot.flux",
+    "mag": "phot.mag",
+    "mag_err": "stat.error;phot.mag",
+    "limit": "instr.sensitivity;phot.mag",
+    "detected": "meta.code",
+    "quality": "meta.code.qual",
+}
+
 _CALIBRATION_NOTES = {
     "red": "Photometry on the original image (flux, mag).",
     "sub": (
@@ -79,6 +91,19 @@ _CALIBRATION_NOTES = {
         "reference image."
     ),
     "sub_ref": "Difference image plus reference flux (flux_sub_ref, mag_sub_ref).",
+}
+
+_LIMIT_ROLE_NOTE = (
+    "The limit is the detection threshold of the image, not a value (UCD "
+    "instr.sensitivity;phot.mag, a choice of lc_discovery)."
+)
+_MEASUREMENT_NOTES = {
+    "red": f"Original image: flux and mag are one value. {_LIMIT_ROLE_NOTE}",
+    "sub": (
+        "Difference image: flux_sub and mag_sub are one value, relative to the reference "
+        f"image. {_LIMIT_ROLE_NOTE}"
+    ),
+    "sub_ref": "Difference image plus reference flux: flux_sub_ref and mag_sub_ref are one value.",
 }
 
 
@@ -111,7 +136,9 @@ def _ucd(product: str, column: str) -> str:
         "flux_err": "stat.error;phot.flux;em.opt",
         "mag": _MAG_UCD[product],
         "mag_err": "stat.error;phot.mag;em.opt",
-        "limit": "phot.mag;stat.max",  # a limit, not a measurement
+        # The detection threshold of the image, not a value (UCD list 1.6:
+        # instr.sensitivity "Instrument sensitivity, detection threshold"); our choice.
+        "limit": "instr.sensitivity;phot.mag",
         "detected": "meta.code",
         "quality": "meta.code.qual",
     }[column]
@@ -140,14 +167,19 @@ def _calibration(band: config.AsassnBandSpec, product: str) -> PhotDM:
     )
 
 
-def build_table(lightcurve: V3Lightcurve) -> tuple[Table, dict[str, PhotDM]]:
+def build_table(
+    lightcurve: V3Lightcurve,
+) -> tuple[Table, dict[str, list[PhotDM]], list[Measurement]]:
     """Builds the table with units, UCDs and descriptions.
+
+    Each photometry type is one measurement: its flux and magnitude are one value
+    (proposal 3.2), with their errors, the time, the limit, and the flags.
 
     Args:
         lightcurve (V3Lightcurve): Joined light curve.
 
     Returns:
-        tuple: The table, and the calibration of each photometry column.
+        tuple: The table, the calibrations of each value column, and the measurements.
     """
     band = config.band_spec_for_code(lightcurve.band_code)
     table = Table()
@@ -166,9 +198,11 @@ def build_table(lightcurve: V3Lightcurve) -> tuple[Table, dict[str, PhotDM]]:
         description="ASAS-SN sky field; each field has its own calibration",
         meta={"ucd": "meta.id;obs.field"},
     )
-    photdms: dict[str, PhotDM] = {}
+    calibrations: dict[str, list[PhotDM]] = {}
+    measurements: list[Measurement] = []
     for product, descriptions in _DESCRIPTIONS.items():
         calibration = _calibration(band, product)
+        members = {"bjd": "time.epoch"}
         for column, description in descriptions.items():
             name = _column_name(product, column)
             unit = _UNITS.get(column)
@@ -178,9 +212,11 @@ def build_table(lightcurve: V3Lightcurve) -> tuple[Table, dict[str, PhotDM]]:
                 description=description,
                 meta={"ucd": _ucd(product, column)},
             )
-            if column in ("flux", "flux_err", "mag", "mag_err"):
-                photdms[name] = calibration
-    return table, photdms
+            members[name] = _ROLES[column]
+            if column in ("flux", "mag"):
+                calibrations[name] = [calibration]
+        measurements.append(Measurement(members, description=_MEASUREMENT_NOTES[product]))
+    return table, calibrations, measurements
 
 
 def _reference_text(lightcurve: V3Lightcurve) -> str:
@@ -337,7 +373,7 @@ def issue_votable(lightcurve: V3Lightcurve) -> bytes:
     Returns:
         bytes: VOTable document.
     """
-    table, photdms = build_table(lightcurve)
+    table, calibrations, measurements = build_table(lightcurve)
     band = config.band_spec_for_code(lightcurve.band_code)
     buffer = io.BytesIO()
     write_vo_lightcurve(
@@ -348,7 +384,8 @@ def issue_votable(lightcurve: V3Lightcurve) -> bytes:
         timescale=config.V3_TIMESCALE,
         timeorigin=0.0,
         binary=False,
-        photdms=photdms,
+        calibrations=calibrations,
+        measurements=measurements,
         infos=_infos(lightcurve),
         table_params=_params(lightcurve),
         table_description=_table_description(lightcurve),
