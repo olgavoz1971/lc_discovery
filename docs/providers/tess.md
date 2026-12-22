@@ -144,7 +144,19 @@ PhotCal:
 | TASOC `flux_corr` | dimensionless | passband only |
 | TASOC `flux_raw`, Eleanor | electron s-1 | passband only (no 20.44) |
 | TGLC | `cal_psf_flux` | GAIAMAG when finite; otherwise passband only |
-| Background (`sap_bkg`, `flux_bkg`, …) | **background** role, not target photometry | passband only; no magnitude zero point. UCD `instr.background` (error `stat.error;instr.background`); no `phot.flux` |
+| Background (`sap_bkg`, `flux_bkg`, …) | **background** role, not target photometry | none: not a value, so in no `PHOTCAL` group. UCD `instr.background` (error `stat.error;instr.background`); no `phot.flux` |
+
+**Annotation (proposed light-curve annotation, `lightcurve-annotation`, commit
+`8d67746`, sections 3.2 and 3.3).** Each flux column is one measurement, one
+`GROUP name="measure"`: the flux (`phot.flux`), its error (`stat.error;phot.flux`)
+and `time` (`time.epoch`). The `PHOTCAL` group of a flux lists the flux only. The
+background and its error are ancillary members (`instr.background`,
+`stat.error;instr.background`) of **every** flux measurement of the file: a
+decision of the developer (2026-12-22), because the fluxes of one product hardly
+differ by their background. The proposal's TESS example (5.3) attaches
+`SAP_BKG` to `SAP_FLUX` only; the product does not say which flux it describes.
+Each measurement's `DESCRIPTION` says so. No quality column is issued, so the
+measurements have no flag.
 
 Filter identifier `TESS/TESS.Red`, effective wavelength 7453 Å. TARS
 `PER1` / `TMIN1` become `period` (days) and `epoch` (absolute JD) when
@@ -176,7 +188,8 @@ photometry column that Lightkurve does not mark as `flux`) get no role and
 are issued as is. If `FLUX_ORIGIN` is absent or names no column, the flux
 role is not assigned and the product is still issued as is. Name matching
 against the registry is used only for background, never to guess flux.
-Names are not the contract.
+Names are not the contract. The declared flux is one measurement, as in 3.1,
+with its error when it is paired and with the background as an ancillary member.
 
 **PhotCal on flux-role columns.** Passband metadata is always attached
 (`TESS/TESS.Red`, 7453 Å). Zero points use the **unit read from the

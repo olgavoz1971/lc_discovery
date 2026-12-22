@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+
 from types import SimpleNamespace
 
 import re
@@ -9,6 +11,7 @@ import re
 import numpy as np
 import pytest
 from astropy.table import Table
+from volightcurve import VOLightCurve
 
 from lc_discovery.lc_key import decode_lc_key, encode_lc_key
 from lc_discovery.providers.tess import config
@@ -224,6 +227,17 @@ def test_spoc_issued_keeps_sap_and_pdcsap():
     assert "time.epoch" in xml
     assert 'ucd="instr.background"' in xml
     assert "phot.flux;instr.background" not in xml
+    # One measurement per flux; the background is ancillary in both (developer's
+    # decision); errors and background are in no PHOTCAL group.
+    curve = VOLightCurve(io.BytesIO(payload), strict=True)
+    assert set(curve.calibrations) == {"pdcsap_flux", "sap_flux"}
+    by_value = {m.values()[0]: m for m in curve.measurements}
+    assert sorted(by_value) == ["pdcsap_flux", "sap_flux"]
+    for flux, measurement in by_value.items():
+        assert curve.error_link(flux).column == f"{flux}_err"
+        assert curve.time_link(flux).column == "time"
+        assert measurement.columns("ancillary") == ["sap_bkg"]
+        assert measurement.owner_of("sap_bkg_err") == "sap_bkg"
 
 
 def test_qlp_uses_tessmag_not_2044():

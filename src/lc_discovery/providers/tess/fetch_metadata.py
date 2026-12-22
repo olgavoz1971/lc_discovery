@@ -9,7 +9,7 @@ import math
 import numpy as np
 import astropy.units as u
 from astropy.table import Column, MaskedColumn, Table
-from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
 
 from lc_discovery.providers.tess import config
 from lc_discovery.providers.tess.columns import (
@@ -37,6 +37,14 @@ UCD_MAG = "phot.mag"
 UCD_MAG_ERROR = "stat.error;phot.mag"
 UCD_BACKGROUND = "instr.background"
 UCD_BACKGROUND_ERROR = "stat.error;instr.background"
+
+# The background is an ancillary member of every flux measurement of the product (a
+# decision of the developer, 2026-12-22: the fluxes hardly differ by their background;
+# the annotation proposal, 5.3, attaches SAP_BKG to SAP_FLUX only).
+_BACKGROUND_NOTE = (
+    " The background is in every flux measurement of this file, a choice of lc_discovery: "
+    "the product does not say which flux it describes."
+)
 
 
 def votable_from_lightcurve(
@@ -238,8 +246,7 @@ def _issued_columns_known_author(lc, author: str, sector: int):
         bkg_name = normalize_lc_column(bkg.bkg_col)
         bkg_values = _column_values(lc, bkg_name)
         if bkg_values is not None:
-            bkg_group = f"photcal_{bkg_name}"
-            photcal_groups[bkg_group] = _passband_photcal()
+            bkg_group = None  # not a value: in no PHOTCAL group (proposal 3.3)
             issued_columns.append(
                 (
                     bkg_name,
@@ -344,11 +351,9 @@ def _issued_columns_unknown_author(lc):
             ucd = UCD_MAG_ERROR if is_mag else UCD_FLUX_ERROR
             group_id = flux_group
         elif bkg_role == ROLE_BACKGROUND:
-            ucd, group_id = UCD_BACKGROUND, f"photcal_{name}"
-            photcal_groups[group_id] = _passband_photcal()
+            ucd = UCD_BACKGROUND  # not a value: in no PHOTCAL group (proposal 3.3)
         elif bkg_role == ROLE_BACKGROUND_ERROR:
-            ucd, group_id = UCD_BACKGROUND_ERROR, f"photcal_{name}"
-            photcal_groups[group_id] = _passband_photcal()
+            ucd = UCD_BACKGROUND_ERROR
         issued_columns.append((name, values, ucd, unit, group_id))
     return issued_columns, photcal_groups
 
@@ -699,14 +704,7 @@ def _votable_xml(
         if ucd:
             out[name].info.meta = {"ucd": ucd}
 
-    photdm_by_group = {
-        group_id: _photdm(payload) for group_id, payload in photcal_groups.items()
-    }
-    photdms = {
-        name: photdm_by_group[group_id]
-        for name, _values, ucd, _unit, group_id in issued_columns
-        if group_id is not None and ucd and "phot." in ucd
-    }
+    calibrations, measurements = _calibrations_and_measurements(issued_columns, photcal_groups)
 
     description = (
         f"TESS archive light curve {config.format_tic_name(tic)}, "
@@ -768,7 +766,8 @@ def _votable_xml(
         binary=False,
         facility_name=config.FACILITY_NAME,
         instrument_name=config.INSTRUMENT_NAME,
-        photdms=photdms,
+        calibrations=calibrations,
+        measurements=measurements,
         table_params=table_params,
     )
     logger.info(
@@ -781,6 +780,44 @@ def _votable_xml(
         list(out.colnames),
     )
     return buffer.getvalue()
+
+
+def _calibrations_and_measurements(issued_columns, photcal_groups):
+    """Calibrations of the values and one measurement per flux (or magnitude) column.
+
+    A value and its error share a group id. The time is ``time``. The background and
+    its error are ancillary members of every measurement (``_BACKGROUND_NOTE``).
+
+    Args:
+        issued_columns (list[tuple]): ``(name, values, ucd, unit, group_id)`` rows.
+        photcal_groups (dict[str, dict]): PhotCal payload per group id.
+
+    Returns:
+        tuple: ``calibrations`` (value column to a list of one ``PhotDM``) and the
+            list of ``Measurement`` objects.
+    """
+    def first_word(ucd):
+        return (ucd or "").split(";")[0]
+
+    values = [(name, ucd, gid) for name, _v, ucd, _u, gid in issued_columns
+              if gid is not None and first_word(ucd) in ("phot.flux", "phot.mag")]
+    errors = {gid: (name, ucd) for name, _v, ucd, _u, gid in issued_columns
+              if gid is not None and first_word(ucd) == "stat.error"}
+    background = {name: ucd for name, _v, ucd, _u, _g in issued_columns
+                  if ucd in (UCD_BACKGROUND, UCD_BACKGROUND_ERROR)}
+    photdm_by_group = {gid: _photdm(photcal_groups[gid]) for _n, _u, gid in values}
+    calibrations = {name: [photdm_by_group[gid]] for name, _u, gid in values}
+    measurements = []
+    for name, ucd, gid in values:
+        role = first_word(ucd)
+        members = {"time": "time.epoch", name: role}
+        if gid in errors:
+            members[errors[gid][0]] = f"stat.error;{role}"
+        members.update(background)
+        measurements.append(
+            Measurement(members, description=_BACKGROUND_NOTE.strip() if background else None)
+        )
+    return calibrations, measurements
 
 
 def _photdm(payload: dict) -> PhotDM:

@@ -324,9 +324,11 @@ print(json.dumps(found))
 def _unexpected(problems: dict[str, list[str]]) -> dict[str, list[str]]:
     """Problems of a light curve without zero points, apart from their absence.
 
-    Every column must lack both.
+    Every column must lack the zero-point flux. A missing reference magnitude takes the
+    PhotDM default (0) in the proposed annotation, so it may not be reported.
     """
-    assert problems and all(_NO_ZERO_POINTS <= set(texts) for texts in problems.values()), problems
+    required = next(text for text in _NO_ZERO_POINTS if "zp_flux" in text)
+    assert problems and all(required in texts for texts in problems.values()), problems
     rest = {column: [text for text in texts if text not in _NO_ZERO_POINTS] for column, texts in problems.items()}
     return {column: texts for column, texts in rest.items() if texts}
 

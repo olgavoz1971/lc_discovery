@@ -114,7 +114,8 @@ def test_declared_time_system_and_calibration(plugin):
     assert (system.timescale, system.refposition, system.timeorigin) == time_system
     assert curve.time_problems() == []
     found = {}
-    for name, photdm in curve.photdms.items():
+    for name, photdms in curve.calibrations.items():
+        [photdm] = photdms  # one calibration per value in these plugins
         cal = photdm.photcal
         assert str(cal.zp_mag.unit) == "mag"
         found[name] = (
@@ -122,4 +123,4 @@ def test_declared_time_system_and_calibration(plugin):
         )
     values = curve.get_mag_colnames() + curve.get_flux_colnames()
     assert {name: found[name] for name in values} == calibration
-    assert set(found.values()) == set(calibration.values())  # the error columns have the same
+    assert set(found.values()) == set(calibration.values())
