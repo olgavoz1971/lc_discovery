@@ -36,8 +36,8 @@ The archive table name, description, and column names are kept. The
 published flux zero point is kept.
 
 When `photDM:PhotometryFilter.identifier` is one of the identifiers below
-and the photcal group has no magnitude zero point, `zeroPointReferenceMagnitude`
-is set to `0.0` mag. A magnitude zero point the archive already published
+and the photcal group has no magnitude zero point, `referenceMagnitude` (UCD
+`phot.mag`, Proposal 3.3) is set to `0.0` mag. A magnitude zero point the archive already published
 is left as it is. An identifier that is not listed is left unchanged.
 
 | Filter identifier | `zp_mag` |
@@ -51,11 +51,16 @@ is left as it is. An identifier that is not listed is left unchanged.
 Facility is set to `Las Campanas` and instrument to `Warsaw 1.3m Telescope`,
 from this provider's config. The archive product does not carry those names.
 
-When the product has one photcal group, an error column that does not
-already reference a photcal receives that group's id. If the group has no
-id, the id `photcal` is set so the reference can be written. An error
-column the archive already linked is left as it is. Several photcal groups
-are left unlinked.
+When the product has one photcal group, it gets `ucd="phot"` and
+`utype="PhotDM:PhotCal"` (Proposal 3.1), and a measure group (Proposal 3.2)
+is added after it: the time (the column with UCD `time.epoch`), the value
+(the column the photcal group references) and its error, when there is one
+(the column whose UCD starts with `stat.error;phot.mag`). `ogle_phase` is
+not a member. The error is no longer linked to the photcal group: a photcal
+group lists values only (Proposal 3.3). The plugin stops with an error when
+there is not exactly one time and one value column, or more than one error
+column, when the group already has another `ucd` or `utype`, or when the
+file already has a measure group. Several photcal groups are left as they are.
 
 The folding `epoch` parameter keeps its published MJD value, the same
 origin as the time column (`timeorigin` `2400000.5`). It receives `ref="ts"`.

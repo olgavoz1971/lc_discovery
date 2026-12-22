@@ -130,3 +130,24 @@ def test_veb_fetch_lightcurve_from_accref(monkeypatch):
     )
     payload = provider.fetch_lightcurve(lc_key)
     assert payload == b"<VOTABLE/>"
+
+
+def test_veb_patch_writes_the_proposed_annotation():
+    """The recorded BP file: 1 e-/s at referenceMagnitude, PHOTCAL ucd/utype, one measure group."""
+    import io
+    from pathlib import Path
+
+    from volightcurve import VOLightCurve
+
+    from lc_discovery.providers.gaia_dr3_veb.fetch_metadata import enrich_votable
+
+    raw = (Path(__file__).parent / "data" / "gaia_dr3_veb_g_raw.xml").read_bytes()
+    payload = enrich_votable(raw)
+    text = payload.decode()
+    assert 'name="referenceMagnitude"' in text and "zeroPointReferenceMagnitude" not in text
+    assert 'name="photcal" ucd="phot" utype="PhotDM:PhotCal"' in text
+    curve = VOLightCurve(io.BytesIO(payload), strict=True)
+    [measurement] = curve.measurements
+    assert measurement.values() == ["phot"] and measurement.columns("time") == ["obs_time"]
+    assert curve.error_link("phot").column == "flux_error"
+    assert not curve.calibration_problems()

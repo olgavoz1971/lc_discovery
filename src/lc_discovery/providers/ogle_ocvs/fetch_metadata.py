@@ -113,13 +113,83 @@ def _ensure_char_param(parent: ET.Element, name: str, value: str) -> None:
     found.set("value", value)
 
 
+_PHOTCAL_ATTRIBUTES = {"ucd": "phot", "utype": "PhotDM:PhotCal"}
+_MEASURE_NOTE = (
+    "Measure group added by lc_discovery (the archive file has none): the time, the magnitude "
+    "and its error when the file has one{ancillary}."
+)
+
+
+def _field_ucd(field: ET.Element) -> str:
+    """Returns the UCD of a FIELD, or an empty string."""
+    return (field.get("ucd") or "").strip()
+
+
+def _one(fields: list[ET.Element], what: str) -> ET.Element:
+    """Returns the only FIELD of a list.
+
+    Raises:
+        ValueError: When there is none or more than one.
+    """
+    if len(fields) != 1:
+        names = [f.get("name") for f in fields]
+        raise ValueError(f"{config.DISPLAY_NAME}: expected one {what} column, found {names}.")
+    return fields[0]
+
+
+def _annotate(table: ET.Element, parent: ET.Element, group: ET.Element) -> None:
+    """Adds the proposal's photcal attributes and a measure group (proposal 3.1, 3.2).
+
+    The value is the FIELD the photcal group references; the time is the FIELD with UCD
+    ``time.epoch``; the error, when there is one, is the FIELD whose UCD starts with
+    ``stat.error;phot.mag``;
+    columns with UCD ``obs.airMass`` are ancillary. Other columns are not members.
+
+    Raises:
+        ValueError: When the group already has another ``ucd`` or ``utype``, the file has a
+            measure group, or one of the members is not exactly one column.
+    """
+    for key, value in _PHOTCAL_ATTRIBUTES.items():
+        if group.get(key) not in (None, value):
+            raise ValueError(
+                f"{config.DISPLAY_NAME}: the archive photcal group now has {key}="
+                f"{group.get(key)!r}; the plugin's annotation must be reviewed."
+            )
+        group.set(key, value)
+    if any(_local(g.tag) == "GROUP" and g.get("name") == "measure" for g in parent.iter()):
+        raise ValueError(f"{config.DISPLAY_NAME}: the archive now gives a measure group; review the plugin.")
+    fields = [f for f in table if _local(f.tag) == "FIELD"]
+    refs = [c.get("ref") for c in group if _local(c.tag) == "FIELDref"]
+    value = _one([f for f in fields if f.get("ID") in refs], "photcal value")
+    time = _one([f for f in fields if _field_ucd(f).split(";")[0] == "time.epoch"], "time")
+    errors = [f for f in fields if _field_ucd(f).startswith("stat.error;phot.mag")]
+    error = _one(errors, "error") if errors else None  # an error is not required
+    ancillary = [f for f in fields if _field_ucd(f).split(";")[0] == "obs.airMass"]
+    for field in (time, *([error] if error is not None else []), *ancillary):
+        if not field.get("ID"):
+            raise ValueError(f"{config.DISPLAY_NAME}: column {field.get('name')} has no ID.")
+    measure = ET.Element(_tag(parent, "GROUP"), {"ID": "measure", "name": "measure"})
+    names = ", ".join(f.get("name") for f in ancillary)
+    ET.SubElement(measure, _tag(parent, "DESCRIPTION")).text = _MEASURE_NOTE.format(
+        ancillary=f"; {names} ancillary, not a value" if ancillary else ""
+    )
+    members = [(time, "time.epoch"), (value, "phot.mag")]
+    if error is not None:
+        members.append((error, "stat.error;phot.mag"))
+    members += [(field, _field_ucd(field)) for field in ancillary]
+    for field, ucd in members:
+        ET.SubElement(measure, _tag(parent, "FIELDref"), {"ref": field.get("ID"), "ucd": ucd})
+    parent.insert(list(parent).index(group) + 1, measure)
+
+
 def enrich_votable(payload: bytes) -> bytes:
     """Applies the documented OGLE OCVS corrections to a VOTable.
 
     The archive table name, description, column names, and flux zero point
     are kept. A missing magnitude zero point is set to 0 mag for the Bessell
-    filter identifiers in this provider's config. Facility and instrument
-    are set from that config.
+    filter identifiers in this provider's config (``referenceMagnitude``). Facility and
+    instrument are set from that config. With one photcal group, the group gets the
+    proposal's ``ucd`` and ``utype`` and a measure group is added.
 
     Args:
         payload (bytes): Downloaded ``accref`` VOTable.
@@ -153,11 +223,12 @@ def enrich_votable(payload: bytes) -> bytes:
     _ensure_char_param(table, "instrument_name", config.INSTRUMENT_NAME)
 
     by_id = _index_by_id(root)
-    photcal_groups: list[ET.Element] = []
-    for group in root.iter():
-        if _local(group.tag) != "GROUP" or group.get("name") != "photcal":
-            continue
-        photcal_groups.append(group)
+    photcal_groups: list[tuple[ET.Element, ET.Element]] = []
+    for parent in root.iter():
+        for group in parent:
+            if _local(group.tag) == "GROUP" and group.get("name") == "photcal":
+                photcal_groups.append((parent, group))
+    for _parent, group in photcal_groups:
         filter_id = ""
         has_mag = False
         for child in list(group):
@@ -178,7 +249,8 @@ def enrich_votable(payload: bytes) -> bytes:
                 )
             continue
         mag = ET.SubElement(group, _tag(group, "PARAM"))
-        mag.set("name", "zeroPointReferenceMagnitude")
+        mag.set("name", "referenceMagnitude")
+        mag.set("ucd", "phot.mag")
         mag.set("datatype", "double")
         mag.set("value", str(config.ZP_MAG_BY_FILTER_IDENTIFIER[filter_id]))
         mag.set("unit", config.ZP_MAG_UNIT)
@@ -192,17 +264,8 @@ def enrich_votable(payload: bytes) -> bytes:
         )
 
     if len(photcal_groups) == 1:
-        group = photcal_groups[0]
-        group_id = group.get("ID")
-        if not group_id:
-            group_id = "photcal"
-            group.set("ID", group_id)
-        for field in table.iter():
-            if _local(field.tag) != "FIELD":
-                continue
-            ucd = field.get("ucd") or ""
-            if "stat.error" in ucd and not field.get("ref"):
-                field.set("ref", group_id)
+        parent, group = photcal_groups[0]
+        _annotate(table, parent, group)
 
     for child in list(table):
         if _local(child.tag) == "PARAM" and child.get("name") == "epoch":

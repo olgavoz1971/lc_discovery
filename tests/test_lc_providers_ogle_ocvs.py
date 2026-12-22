@@ -178,7 +178,14 @@ def test_ogle_sets_magnitude_zero_point_for_bessell_v():
     assert float(photcal.zp_flux.value) == 3630.2172842325
     assert volc.table.meta["facility_name"] == "Las Campanas"
     assert volc.table.meta["name"] == "OGLE-SMC-RRLYR-3931"
-    assert volc.photdms["mag_err"].photcal is photcal
+    assert "mag_err" not in volc.photdms  # a photcal group lists values only
+    import io
+
+    from volightcurve import VOLightCurve
+
+    curve = VOLightCurve(io.BytesIO(enrich_votable(_ogle_votable(filter_id="Generic/Bessell.V"))), strict=True)
+    [measurement] = curve.measurements
+    assert measurement.values() == ["phot"] and curve.error_link("phot").column == "mag_err"
 
 
 def test_ogle_paramref_filter_identifier_sets_magnitude_zero_point():

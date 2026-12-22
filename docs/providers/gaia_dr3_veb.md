@@ -34,8 +34,10 @@ The points are not in the TAP result. Retrieval downloads the `accref` URL from 
 
 The flux column is in electron/s (`s**-1`). The file carries a flux zero
 point in Jy. That value and its unit are discarded for the filters below.
-The flux zero point is set to `1` `s**-1`. The magnitude zero points are
-from Riello et al. 2021, A&A 649, A3 (2021A&A...649A...3R):
+The flux zero point is set to `1` `s**-1`, with UCD `phot.flux` (the archive
+gives `phot.mag;arith.zp`). The magnitude zero points, in the PARAM
+`referenceMagnitude` with UCD `phot.mag` (Proposal 3.3), are from Riello et al.
+2021, A&A 649, A3 (2021A&A...649A...3R):
 
 | Filter identifier | `zp_mag` |
 |-------------------|----------|
@@ -47,9 +49,16 @@ The archive table name and description are kept. Facility is set to
 `Gaia` and instrument to `Gaia`, from this provider's config. The
 archive product does not carry those names.
 
-An error column that does not already reference a photcal receives the
-photcal of the single magnitude or flux column that has one. An error
-column the archive already linked is left as it is.
+When the product has one photcal group, it gets `ucd="phot"` and
+`utype="PhotDM:PhotCal"` (Proposal 3.1), and a measure group (Proposal 3.2)
+is added after it: the time (the column with UCD `time.epoch`), the flux the
+photcal group references (`phot`, in `s**-1`) and its error, when there is
+one (the column whose UCD starts with `stat.error;phot.flux`). The error is no
+longer linked to the photcal group: a photcal group lists values only
+(Proposal 3.3). The plugin stops with an error when the photcal value is not
+a flux, when there is not exactly one time column or more than one error
+column, when the group already has another `ucd` or `utype`, or when the file
+already has a measure group.
 
 The folding `epoch` parameter keeps its published value, already
 `JD-2455197.5` like the time column. It receives `ref="ts"`.

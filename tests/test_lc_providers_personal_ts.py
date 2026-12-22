@@ -123,4 +123,13 @@ def test_personal_sets_magnitude_zero_point_for_arp_filter():
     assert float(photcal.zp_mag.value) == 0.0
     assert float(photcal.zp_flux.value) == 2500.0
     assert volc.table.meta["name"] == "star"
-    assert volc.photdms["mag_err"].photcal is photcal
+    assert "mag_err" not in volc.photdms  # a photcal group lists values only
+    # The error is found through the measure group the plugin adds.
+    import io
+
+    from volightcurve import VOLightCurve
+
+    curve = VOLightCurve(io.BytesIO(enrich_votable(xml.encode())), strict=True)
+    [measurement] = curve.measurements
+    assert measurement.columns("time") == ["jd"] and measurement.values() == ["mag"]
+    assert curve.error_link("mag").column == "mag_err"

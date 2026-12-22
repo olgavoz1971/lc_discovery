@@ -59,12 +59,82 @@ def _ensure_param(parent: ET.Element, name: str, value: str) -> None:
     found.set("value", value)
 
 
+_PHOTCAL_ATTRIBUTES = {"ucd": "phot", "utype": "PhotDM:PhotCal"}
+_MEASURE_NOTE = (
+    "Measure group added by lc_discovery (the archive file has none): the time, the flux "
+    "phot (in electrons per second) and its error."
+)
+
+
+def _tag(parent: ET.Element, local: str) -> str:
+    """Returns a child tag in the parent's namespace when the parent has one."""
+    return f"{{{_VOTABLE_NS}}}{local}" if parent.tag.startswith("{") else local
+
+
+def _one(fields: list[ET.Element], what: str) -> ET.Element:
+    """Returns the only FIELD of a list.
+
+    Raises:
+        ValueError: When there is none or more than one.
+    """
+    if len(fields) != 1:
+        raise ValueError(f"{config.DISPLAY_NAME}: expected one {what} column, found {[f.get('name') for f in fields]}.")
+    return fields[0]
+
+
+def _first_ucd_word(field: ET.Element) -> str:
+    """Returns the first word of the UCD of a FIELD."""
+    return (field.get("ucd") or "").split(";")[0].strip()
+
+
+def _annotate(table: ET.Element, parent: ET.Element, group: ET.Element) -> None:
+    """Adds the proposal's photcal attributes and a measure group (proposal 3.1, 3.2).
+
+    The value is the FIELD the photcal group references (a flux); the time is the FIELD
+    with UCD ``time.epoch``; the error, when there is one, is the FIELD whose UCD starts
+    with ``stat.error;phot.flux``. Other columns are not members.
+
+    Raises:
+        ValueError: When the group already has another ``ucd`` or ``utype``, the file has a
+            measure group, or the members are not as described.
+    """
+    for key, value in _PHOTCAL_ATTRIBUTES.items():
+        if group.get(key) not in (None, value):
+            raise ValueError(
+                f"{config.DISPLAY_NAME}: the archive photcal group now has {key}="
+                f"{group.get(key)!r}; the plugin's annotation must be reviewed."
+            )
+        group.set(key, value)
+    if any(_local(g.tag) == "GROUP" and g.get("name") == "measure" for g in parent.iter()):
+        raise ValueError(f"{config.DISPLAY_NAME}: the archive now gives a measure group; review the plugin.")
+    fields = [f for f in table if _local(f.tag) == "FIELD"]
+    refs = [c.get("ref") for c in group if _local(c.tag) == "FIELDref"]
+    value = _one([f for f in fields if f.get("ID") in refs], "photcal value")
+    if _first_ucd_word(value) != "phot.flux":
+        raise ValueError(f"{config.DISPLAY_NAME}: the photcal value {value.get('name')} is not a flux.")
+    time = _one([f for f in fields if _first_ucd_word(f) == "time.epoch"], "time")
+    errors = [f for f in fields if (f.get("ucd") or "").startswith("stat.error;phot.flux")]
+    error = _one(errors, "error") if errors else None
+    members = [(time, "time.epoch"), (value, "phot.flux")]
+    if error is not None:
+        members.append((error, "stat.error;phot.flux"))
+    measure = ET.Element(_tag(parent, "GROUP"), {"ID": "measure", "name": "measure"})
+    ET.SubElement(measure, _tag(parent, "DESCRIPTION")).text = _MEASURE_NOTE
+    for field, ucd in members:
+        if not field.get("ID"):
+            raise ValueError(f"{config.DISPLAY_NAME}: column {field.get('name')} has no ID.")
+        ET.SubElement(measure, _tag(parent, "FIELDref"), {"ref": field.get("ID"), "ucd": ucd})
+    parent.insert(list(parent).index(group) + 1, measure)
+
+
 def enrich_votable(payload: bytes) -> bytes:
     """Applies the documented Gaia DR3 VEB corrections to a VOTable.
 
     The archive table name, description, and column names are kept. The
-    flux zero point and its unit are replaced for the three Gaia filters.
-    Facility and instrument are set to ``Gaia``.
+    flux zero point and its unit are replaced for the three Gaia filters: 1 e-/s
+    (UCD ``phot.flux``) at the ``referenceMagnitude`` of the filter. Facility and
+    instrument are set to ``Gaia``. With one photcal group, the group gets the
+    proposal's ``ucd`` and ``utype`` and a measure group is added.
 
     Args:
         payload (bytes): Downloaded ``accref`` VOTable.
@@ -97,9 +167,12 @@ def enrich_votable(payload: bytes) -> bytes:
     _ensure_param(table, "facility_name", config.FACILITY_NAME)
     _ensure_param(table, "instrument_name", config.INSTRUMENT_NAME)
 
-    for group in root.iter():
-        if _local(group.tag) != "GROUP" or group.get("name") != "photcal":
-            continue
+    photcal_groups: list[tuple[ET.Element, ET.Element]] = []
+    for parent in root.iter():
+        for group in parent:
+            if _local(group.tag) == "GROUP" and group.get("name") == "photcal":
+                photcal_groups.append((parent, group))
+    for _parent, group in photcal_groups:
         filter_param = _param(group, "filterIdentifier")
         if filter_param is None:
             continue
@@ -114,12 +187,14 @@ def enrich_votable(payload: bytes) -> bytes:
             flux.set("datatype", "double")
         flux.set("value", str(config.GAIA_DR3_ZP_FLUX))
         flux.set("unit", config.GAIA_DR3_ZP_FLUX_UNIT)
-        mag = _param(group, "zeroPointReferenceMagnitude")
+        flux.set("ucd", "phot.flux")  # a flux in e-/s, not the archive's phot.mag;arith.zp
+        mag = _param(group, "zeroPointReferenceMagnitude") or _param(group, "referenceMagnitude")
         if mag is None:
             tag = f"{{{_VOTABLE_NS}}}PARAM" if group.tag.startswith("{") else "PARAM"
             mag = ET.SubElement(group, tag)
-            mag.set("name", "zeroPointReferenceMagnitude")
             mag.set("datatype", "double")
+        mag.set("name", "referenceMagnitude")
+        mag.set("ucd", "phot.mag")
         mag.set("value", str(config.GAIA_DR3_ZP_MAG_BY_FILTER_IDENTIFIER[filter_id]))
         mag.set("unit", config.GAIA_DR3_ZP_MAG_UNIT)
         mag.set("utype", "photDM:PhotCal.zeroPoint.referenceMagnitude.value")
@@ -134,18 +209,9 @@ def enrich_votable(payload: bytes) -> bytes:
             config.GAIA_DR3_ZP_SOURCE,
         )
 
-    group_id = None
-    for group in root.iter():
-        if _local(group.tag) == "GROUP" and group.get("name") == "photcal" and group.get("ID"):
-            group_id = group.get("ID")
-            break
-    if group_id:
-        for field in table.iter():
-            if _local(field.tag) != "FIELD":
-                continue
-            ucd = field.get("ucd") or ""
-            if "stat.error" in ucd and not field.get("ref"):
-                field.set("ref", group_id)
+    if len(photcal_groups) == 1:
+        parent, group = photcal_groups[0]
+        _annotate(table, parent, group)
 
     epoch = _param(table, "epoch")
     if epoch is not None:

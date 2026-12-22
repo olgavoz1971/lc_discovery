@@ -54,11 +54,20 @@ Any other identifier is left unchanged. A magnitude zero point the archive
 already published is left as it is. The flux zero point stays as published.
 The archive table name, description, and column names are kept.
 
-When the product has one photcal group, an error column that does not
-already reference a photcal receives that group's id. If the group has no
-id, the id `photcal` is set so the reference can be written. An error
-column the archive already linked is left as it is. Several photcal groups
-are left unlinked.
+The magnitude zero point we add is the PARAM `referenceMagnitude` with UCD
+`phot.mag` (Proposal 3.3).
+
+When the product has one photcal group, it gets `ucd="phot"` and
+`utype="PhotDM:PhotCal"` (Proposal 3.1), and a measure group (Proposal 3.2)
+is added after it: the time (the column with UCD `time.epoch`), the value
+(the column the photcal group references) and its error, when there is
+one (the column whose UCD starts with `stat.error;phot.mag`). A column with UCD `obs.airMass` would be
+an ancillary member; the files seen have none. Other columns are not members.
+The error is no longer linked to the photcal group: a photcal group lists
+values only (Proposal 3.3). The plugin stops with an error when there is not
+exactly one time and one value column, or more than one error column, when the group already has another `ucd` or
+`utype`, or when the file already has a measure group. Several photcal
+groups are left as they are.
 
 When a folding `epoch` parameter is present, its published value stays.
 That value is MJD, the same origin as the time column (`timeorigin`
