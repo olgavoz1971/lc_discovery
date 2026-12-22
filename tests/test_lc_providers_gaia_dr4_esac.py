@@ -373,6 +373,34 @@ def test_ccd_sampling_without_sm_does_not_need_sm_columns():
     assert len(VOLightCurve(io.BytesIO(flatten_ccd_product(raw, source_id=SOURCE_ID)), strict=True).table) == 17
 
 
+def _flux_calibration(volc, version: str) -> PhotDM:
+    """The flux calibration whose photCalIdentifier ends with ``version`` (v3.4, v3.5, Jy)."""
+    [photdm] = [p for p in volc.calibrations["flux"] if p.photcal.identifier.endswith(version)]
+    return photdm
+
+
+def _flux_minus_archive_mag(volc, version: str) -> np.ndarray:
+    """flux converted with one Pogson calibration, minus the archive mag."""
+    mag = _flux_calibration(volc, version).photcal.flux_to_mag(volc.table["flux"])
+    return np.asarray(mag.value, float) - np.asarray(volc.table["mag"], float)
+
+
+def _check_flux_calibrations(volc, filter_id: str, band) -> None:
+    """Pogson v3.4, Pogson v3.5 and LinearFlux, in that order, with their identifiers."""
+    assert [p.photcal.identifier for p in volc.calibrations["flux"]] == [
+        f"{filter_id}/Vega/v3.4", f"{filter_id}/Vega/v3.5", f"{filter_id}/Jy"]
+    for version, zero_point in (("v3.4", band.processing_zero_point_mag), ("v3.5", band.zero_point_mag)):
+        cal = _flux_calibration(volc, version).photcal
+        assert (cal.zp_flux.value, str(cal.zp_flux.unit)) == (1.0, "electron / s")
+        assert cal.zp_mag.value == pytest.approx(zero_point)
+        assert cal.photometry_filter.filter_id == filter_id
+    linear = _flux_calibration(volc, "Jy").photcal
+    assert type(linear.zero_point).__name__ == "LinearFluxZeroPoint"
+    assert str(linear.zp_flux.unit) == "Jy" and str(linear.zp_mag.unit) == "electron / s"
+    assert linear.zp_mag.value == pytest.approx(10 ** (0.4 * band.processing_zero_point_mag), rel=5e-6)  # 6 digits
+    assert volc.calibration_problems() == {}
+
+
 def test_ccd_sampling_one_row_per_ccd_with_archive_calibration(monkeypatch):
     """SM switched on: SM + AF entries become rows; the PhotCal and TIMESYS come from the product."""
     monkeypatch.setattr(config, "CCD_SAMPLING_INCLUDE_SM", True)
@@ -392,19 +420,17 @@ def test_ccd_sampling_one_row_per_ccd_with_archive_calibration(monkeypatch):
     assert (timesys.timescale, timesys.refposition) == ("TCB", "BARYCENTER")
     assert float(timesys.timeorigin) == pytest.approx(2455197.5)
 
-    assert set(volc.photdms) == {"flux", "flux_error", "flux_over_error", "mag", "mag_error"}
-    mag_cal = volc.photdms["mag"].photcal
+    assert set(volc.calibrations) == {"flux", "mag"}
+    [mag_photdm] = volc.calibrations["mag"]
+    mag_cal = mag_photdm.photcal
     assert mag_cal.zp_flux.value == pytest.approx(float(PRODUCT_ZP))
     assert str(mag_cal.zp_flux.unit) == "Jy"
     assert mag_cal.zp_mag.value == 0.0
     assert mag_cal.photometry_filter.filter_id == "GAIA/GAIA4.G"
-    for name in ("flux", "flux_error"):
-        flux_cal = volc.photdms[name].photcal
-        assert flux_cal.zp_flux.value == 1.0
-        assert str(flux_cal.zp_flux.unit) == str(table["flux"].unit) == "electron / s"
-        assert flux_cal.zp_mag.value == pytest.approx(config.GAIA_DR4_G_ZERO_POINT_MAG)
-        assert flux_cal.photometry_filter.filter_id == "GAIA/GAIA4.G"
-    assert not any(volc.conversion_problems(name) for name in ("flux", "flux_error", "mag"))
+    assert str(table["flux"].unit) == "electron / s"
+    _check_flux_calibrations(volc, "GAIA/GAIA4.G", config.GAIA_DR4_BANDS["G"])
+    assert _flux_calibration(volc, "Jy").photcal.zp_flux.value == pytest.approx(float(PRODUCT_ZP))
+    assert not volc.conversion_problems("mag")
 
 
 def test_zero_point_constants_are_the_two_published_systems():
@@ -413,23 +439,29 @@ def test_zero_point_constants_are_the_two_published_systems():
     assert config.GAIA_DR4_G_PROCESSING_ZERO_POINT_MAG == 25.6237
 
 
-def test_ccd_sampling_flux_converts_to_official_g():
-    """flux -> mag with the issued PhotCal gives the archive mag + 0.0036 (v3.5 - v3.4)."""
+def test_ccd_sampling_flux_converts_to_both_g_systems():
+    """flux -> mag: the v3.4 group gives the archive mag, the v3.5 group mag + 0.0036."""
     out = flatten_ccd_product(_ccd_votable(), source_id=SOURCE_ID)
     volc = VOLightCurve(io.BytesIO(out), strict=True)
-    converted = volc.add_mag_column_from_flux("flux")
-    diff = np.asarray(volc.table[converted], float) - np.asarray(volc.table["mag"], float)
-    assert diff == pytest.approx(np.full(diff.shape, 0.0036), abs=1e-6)
+    for version, offset in (("v3.4", 0.0), ("v3.5", 0.0036)):
+        diff = _flux_minus_archive_mag(volc, version)
+        assert diff == pytest.approx(np.full(diff.shape, offset), abs=1e-6)
 
 
 def test_ccd_sampling_explains_the_two_zero_points_in_the_file():
     """GROUP DESCRIPTIONs, FIELD descriptions and an INFO state both zero points."""
     out = flatten_ccd_product(_ccd_votable(), source_id=SOURCE_ID)
     volc = VOLightCurve(io.BytesIO(out), strict=True)
-    for name in ("flux", "mag"):
-        text = " ".join(volc.photdms[name].photcal.description.split())
-        assert "25.6273" in text and "25.6237" in text and "0.0036" in text
-        assert "arXiv:2612.06191" in text
+    def text(photdm):
+        return " ".join(photdm.photcal.description.split())
+
+    mag_text = text(volc.calibrations["mag"][0])
+    assert "25.6273" in mag_text and "25.6237" in mag_text and "0.0036" in mag_text
+    assert "25.6273" in text(_flux_calibration(volc, "v3.5")) and "0.0036" in text(_flux_calibration(volc, "v3.5"))
+    assert "25.6237" in text(_flux_calibration(volc, "v3.4"))
+    assert all("arXiv:2612.06191" in text(photdm) for photdm in volc.calibrations["flux"][:2] + volc.calibrations["mag"])
+    linear = text(_flux_calibration(volc, "Jy"))
+    assert "arbitrary choice of lc_discovery" in linear and "3336.45 Jy (v3.4)" in linear
     assert "25.6237" in volc.table["mag"].description
     assert "25.6273" in volc.table["flux"].description
     assert b'name="photometric_system"' in out
@@ -494,27 +526,26 @@ def test_transit_sampling_one_band_one_row_per_transit_with_a_time():
 
 
 def test_transit_sampling_carries_the_band_photcal():
-    """The issued PhotCal is the band's own archive GROUP; flux uses the official zero point."""
+    """mag has the band's own archive GROUP; flux the two zero points and the linear one."""
     for code, (filter_id, zp_flux, _wl) in _TRANSIT_PHOTCALS.items():
         _out, volc = _issue(code)
-        mag_cal = volc.photdms["mag"].photcal
+        mag_cal = volc.calibrations["mag"][0].photcal
         assert mag_cal.photometry_filter.filter_id == filter_id
         assert mag_cal.zp_flux.value == pytest.approx(float(zp_flux))
-        flux_cal = volc.photdms["flux"].photcal
-        assert flux_cal.zp_mag.value == pytest.approx(config.GAIA_DR4_BANDS[code].zero_point_mag)
-        assert str(flux_cal.zp_flux.unit) == "electron / s"
-        assert not any(volc.conversion_problems(name) for name in ("flux", "flux_error", "mag"))
+        _check_flux_calibrations(volc, filter_id, config.GAIA_DR4_BANDS[code])
+        assert _flux_calibration(volc, "Jy").photcal.zp_flux.value == pytest.approx(float(zp_flux))
+        assert not volc.conversion_problems("mag")
 
 
 def test_transit_sampling_flux_converts_with_official_minus_processing_offset():
-    """flux -> mag minus archive mag: G 0.0036, BP 0.0060, RP 0.0 (v3.5 - v3.4)."""
+    """flux -> mag minus archive mag: 0 with v3.4; G 0.0036, BP 0.0060, RP 0.0 with v3.5."""
     for code in ("G", "BP", "RP"):
         band = config.GAIA_DR4_BANDS[code]
         _out, volc = _issue(code)
-        converted = volc.add_mag_column_from_flux("flux")
-        diff = np.asarray(volc.table[converted], float) - np.asarray(volc.table["mag"], float)
         offset = band.zero_point_mag - band.processing_zero_point_mag
-        assert diff == pytest.approx(np.full(diff.shape, offset), abs=1e-6)
+        for version, expected in (("v3.4", 0.0), ("v3.5", offset)):
+            diff = _flux_minus_archive_mag(volc, version)
+            assert diff == pytest.approx(np.full(diff.shape, expected), abs=1e-6)
 
 
 def test_transit_sampling_describes_every_column():
@@ -531,7 +562,7 @@ def test_transit_sampling_describes_every_column():
 
 
 def test_mag_error_is_added_and_belongs_to_mag(monkeypatch):
-    """Every product issues mag_error = 2.5/ln(10) / flux_over_error, linked to mag by its group."""
+    """Every product issues mag_error = 2.5/ln(10) / flux_over_error, linked to mag by the measure group."""
     for name, out in _issued_variants(monkeypatch).items():
         volc = VOLightCurve(io.BytesIO(out), strict=True)
         table = volc.table
@@ -542,8 +573,9 @@ def test_mag_error_is_added_and_belongs_to_mag(monkeypatch):
         assert str(table["mag_error"].unit) == "mag"
         assert table["mag_error"].info.meta["ucd"] == f"stat.error;{table['mag'].info.meta['ucd']}"
         assert "Not in the Gaia archive" in " ".join(table["mag_error"].description.split())
-        assert volc.columns_in_group("mag") == ["mag", "mag_error"], name
-        assert volc.columns_in_group("flux") == ["flux", "flux_error", "flux_over_error"], name
+        [measurement] = volc.measurements
+        assert measurement.values() == ["flux", "mag"], name
+        assert measurement.owner_of("flux_over_error") == "flux", name
         assert volc.error_link("mag").column == "mag_error"
         assert volc.error_link("flux").column == "flux_error"
 
@@ -585,21 +617,25 @@ def _issued_variants(monkeypatch) -> dict[str, bytes]:
 
 
 def test_zero_point_unit_is_the_flux_columns_own_text(monkeypatch):
-    """One spelling per file: the flux zero point and the flux columns carry 'electron'.s**-1."""
+    """One spelling per file: the flux columns, the two Pogson zero-point fluxes and the
+    LinearFlux reference carry 'electron'.s**-1."""
     for name, out in _issued_variants(monkeypatch).items():
         text = out.decode()
         assert "electron / s" not in text, name
-        assert text.count('unit="&apos;electron&apos;.s**-1"') == 3, name
+        assert text.count('unit="&apos;electron&apos;.s**-1"') == 5, name
 
 
-def test_flux_converts_to_the_magnitudes_with_the_offset_of_the_band(monkeypatch):
+def test_flux_converts_to_the_magnitudes_and_to_the_same_jy(monkeypatch):
+    """v3.4 gives the mag column, v3.5 the band's offset; LinearFlux gives the Jy of mag."""
     for name, out in _issued_variants(monkeypatch).items():
         curve = VOLightCurve(io.BytesIO(out), strict=True)
-        converted = curve.table[curve.add_mag_column_from_flux("flux")]
-        difference = np.asarray(converted, float) - np.asarray(curve.table["mag"], float)
         band = config.GAIA_DR4_BANDS[name.split("_")[1] if name.startswith("transit") else "G"]
         offset = band.zero_point_mag - band.processing_zero_point_mag
-        np.testing.assert_allclose(difference, offset, atol=1e-6, err_msg=name)
+        np.testing.assert_allclose(_flux_minus_archive_mag(curve, "v3.4"), 0.0, atol=1e-6, err_msg=name)
+        np.testing.assert_allclose(_flux_minus_archive_mag(curve, "v3.5"), offset, atol=1e-6, err_msg=name)
+        [linear] = [way for way in curve.ways_to_jy("flux") if way.kind == "linear"]
+        np.testing.assert_allclose(curve.to_jy("flux", linear).value.value,
+                                   curve.to_jy("mag").value.value, rtol=1e-5, err_msg=name)
 
 
 def test_fetch_lightcurve_dispatches_on_sampling(monkeypatch):
@@ -618,9 +654,9 @@ def test_fetch_lightcurve_dispatches_on_sampling(monkeypatch):
     def key(sampling, **extra):
         return encode_lc_key(config.PROVIDER_ID, {"source_id": str(SOURCE_ID), "sampling": sampling, **extra})
 
-    assert b'name="photcal"' in provider.fetch_lightcurve(key(config.SAMPLING_CCD))
+    assert b'name="PHOTCAL"' in provider.fetch_lightcurve(key(config.SAMPLING_CCD))
     bp = VOLightCurve(io.BytesIO(provider.fetch_lightcurve(key(config.SAMPLING_TRANSIT, band="BP"))), strict=True)
-    assert bp.photdms["mag"].photcal.photometry_filter.filter_id == "GAIA/GAIA4.Gbp"
+    assert bp.calibrations["mag"][0].photcal.photometry_filter.filter_id == "GAIA/GAIA4.Gbp"
     assert requested == ["EPOCH_PHOTOMETRY_CCD", "EPOCH_PHOTOMETRY"]
     with pytest.raises(ValueError, match="unknown band"):
         provider.fetch_lightcurve(key(config.SAMPLING_TRANSIT, band="UV"))

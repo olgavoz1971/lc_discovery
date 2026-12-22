@@ -324,9 +324,10 @@ Calibration rule: the filter identifier, Jy zero point, magnitude system and
 effective wavelength come **only** from the downloaded product's PhotCal
 GROUP. A product without that GROUP, or with an incomplete one (no filter
 identifier, no zero-point flux with unit, no magnitude system), is refused
-with `ValueError`. Two values the product does not carry are added in
-both samplings, each explained below: a reference magnitude of 0 for the Jy zero
-point, and the band's zero point (G0, BP0, RP0) for fluxes in electron/s.
+with `ValueError`. Values the product does not carry are added in both
+samplings, each explained below: a reference magnitude of 0 for the Jy zero
+point, the band's two zero points (v3.4 and v3.5) for fluxes in electron/s, and
+a LinearFlux calibration of the flux to Jy.
 
 Two samplings (`Sampling`; `sampling` in the `lc_key` payload):
 
@@ -410,41 +411,68 @@ GROUPs, which `volightcurve` reads).
 
 **`mag_error` is not an archive column.** The archive gives no magnitude error,
 but it lists `flux_over_error` in the same PhotCal GROUP as the magnitude, so
-the error can be calculated from the archive file. We issue two PhotCals
-(below), and `flux_over_error` goes with `flux`, so the plugin adds the column:
+the error can be calculated from the archive file. The plugin adds the column:
 `mag_error = 2.5/ln(10) / flux_over_error`, calculated by `volightcurve`
 (`snr_to_mag_err`). It is first-order error propagation, without the
 uncertainty of the zero point, and it means little at a signal-to-noise ratio
 of a few or less. The cell is empty where `mag` is empty, or where
-`flux_over_error` is empty, zero or negative. `mag_error` is in the PhotCal
-GROUP of `mag`, so `volightcurve` finds it as the error of `mag`. The FIELD
-description says how the column is calculated and where it fails.
+`flux_over_error` is empty, zero or negative. The FIELD description says how
+the column is calculated and where it fails.
 
-Each issued light curve has **two PhotCals**, one per kind of column
-(values for G; BP and RP below):
+**Annotation (proposed light-curve annotation, `lightcurve-annotation`,
+commit `8d67746`, sections 3.2 and 3.3, example 5.1).** Each issued light curve
+is one measurement, one `GROUP name="measure"`: `flux` and `mag` are one value,
+with `flux_error`, `flux_over_error` (`stat.snr;phot.flux`), `mag_error`,
+`obs_time`, and the flags `transit_acq_flags` and `transit_proc_flags`
+(`meta.code.qual`). The `PHOTCAL` GROUPs list values only (values for G; BP
+and RP below):
 
-| GROUP | Columns | zeroPointFlux | zeroPointReferenceMagnitude | Converts to |
-|---|---|---|---|---|
-| `photcal_flux` | `flux`, `flux_error`, `flux_over_error` | `1 'electron'.s**-1` | **G0 = 25.6273** (official, v3.5) | Gaia G magnitude, official DR4 system |
-| `photcal_mag` | `mag`, `mag_error` | `3328.164 Jy` (product) | **0** | flux density in Jy |
+| GROUP | Value | `zeroPointType` | zeroPointFlux | referenceMagnitude | `photCalIdentifier` |
+|---|---|---|---|---|---|
+| processing | `flux` | `Pogson` | `1 'electron'.s**-1` | **25.6237 mag** (v3.4) | `GAIA/GAIA4.G/Vega/v3.4` |
+| official | `flux` | `Pogson` | `1 'electron'.s**-1` | **25.6273 mag** (v3.5) | `GAIA/GAIA4.G/Vega/v3.5` |
+| linear | `flux` | `LinearFlux` | `3328.164 Jy` (product) | `1.77615e10 'electron'.s**-1` | `GAIA/GAIA4.G/Jy` |
+| `photcal_mag` | `mag` | `Pogson` | `3328.164 Jy` (product) | **0** | none |
 
-Both carry the product's `filterIdentifier`, `magnitudeSystem` (`Vega`) and
-`effectiveWavelength`, and a `DESCRIPTION` explaining where their values
-come from (below). For a `transit` BP or RP light curve the same rule gives
-BP0 = 25.3373 or RP0 = 24.7747 in `photcal_flux`, and the band's own Jy
-zero point (3663.729 or 2620.688) in `photcal_mag`.
+No group is marked as preferred (proposal 3.3, "Refined calibrations"); a
+client chooses by `photCalIdentifier`. The identifiers are ours; each
+DESCRIPTION says so. All groups carry the product's `filterIdentifier`,
+`magnitudeSystem` (`Vega`) and `effectiveWavelength`, and a `DESCRIPTION`
+explaining where their values come from. For a `transit` BP or RP light curve
+the same rule gives 25.3313 / 25.3373 (BP) or 24.7747 / 24.7747 (RP), the
+band's own Jy zero point (3663.729 or 2620.688), and a LinearFlux reference of
+1.35681e10 or 8.12606e9 electron/s.
 
-**Reference magnitude 0 (Jy group).** The product declares the zero-point
+**Reference magnitude 0 (`photcal_mag`).** The product declares the zero-point
 flux but not the magnitude it belongs to. A Vega zero-point flux is the flux
 of a magnitude-0 source, so 0 is used. This is our reading, not an archive
-declaration. A reference magnitude declared by a future product is used
-instead.
+declaration. A reference magnitude m0 declared by a future product is used
+instead (and the LinearFlux reference becomes 10^(0.4·(ZP_v3.4 − m0))).
 
-**G0 = 25.6273 (electron/s group): the official DR4 value.** The product
-does not carry a zero point for electron/s fluxes. Gaia DR4 publishes two,
+**LinearFlux group: our arbitrary choice.** f [Jy] = 3328.164 · flux /
+10^(0.4 · 25.6237) (PhotDM 1.1, Eq. 30), so it gives the same Jy as `mag` with
+`photcal_mag`. It reads the product's 3328.164 Jy as the flux of a
+magnitude-0 source on the processing zero point, with which the `mag` column
+was computed; the archive does not say so. The reference is written with six
+significant digits, as in the proposal's example 5.1. An alternative is the
+`c_nu` of ESA's passband files (`zeropt_v3.4.txt`, `zeropt_v3.5.txt` in
+`gaia-dr4-passbands-20261218.zip`; last column, read in W m⁻² Hz⁻¹ for
+1 electron/s, which reproduces ESA's ZpAB). For a Vega magnitude-0 source it
+gives:
+
+| Band | product | `c_nu`, v3.4 | `c_nu`, v3.5 |
+|---|---|---|---|
+| G | 3328.164 Jy | 3336.45 Jy | 3336.96 Jy |
+| BP | 3663.729 Jy | 3674.76 Jy | 3679.05 Jy |
+| RP | 2620.688 Jy | 2626.81 Jy | 2622.95 Jy |
+
+The DESCRIPTION of the group names the alternative. Which one ESA means is
+open (it may be asked).
+
+**The two Pogson groups: both published zero points.** The product does not
+carry a zero point for electron/s fluxes. Gaia DR4 publishes two,
 both correct for what they describe (flux zero point 1 electron/s, the DR3
 convention):
-
 | System | G | BP | RP | Used for |
 |---|---|---|---|---|
 | Processing, passbands v3.4 | 25.6237 | 25.3313 | 24.7747 | every `mag` column in the DR4 archive |
@@ -460,10 +488,10 @@ https://www.cosmos.esa.int/web/gaia/dr4-passbands (the offsets);
 arXiv:2612.05482 Sect. 2 (prints 25.6273). Quotes and the archive checks:
 [gaia_dr4_esac/gaia_dr4_photometric_calibration.md](gaia_dr4_esac/gaia_dr4_photometric_calibration.md).
 
-The flux group uses the official value; the `mag` column stays the archive's
-(v3.4). **So converting `flux` with `photcal_flux` gives `mag` + 0.0036 (G),
-+ 0.0060 (BP), + 0.0000 (RP), not `mag`.** This is deliberate and is stated in the issued file itself: in the
-`DESCRIPTION` of both photcal GROUPs, in the FIELD descriptions of `flux` and
+The `mag` column stays the archive's (v3.4). **So converting `flux` with the
+v3.4 group gives `mag`, with the v3.5 group `mag` + 0.0036 (G), + 0.0060 (BP),
++ 0.0000 (RP).** This is stated in the issued file itself: in the
+`DESCRIPTION` of the photcal GROUPs, in the FIELD descriptions of `flux` and
 `mag`, and in an `INFO name="photometric_system"` on the RESOURCE, each with
 the values and sources. The constants are in `config.py`:
 `GAIA_DR4_BANDS` (code, filter, column prefix, both zero points per band),
@@ -484,12 +512,12 @@ observation with both, `|mag + 2.5·log10(flux) − ZP_proc| ≤ 1e-4` mag
 magnitudes would make the texts above wrong. It is not needed to retrieve
 the data. Switch: `CHECK_PROCESSING_ZERO_POINT` in `config.py` (on). On
 `source_id` 30343944744320 (1148 observations, 2026-12-07), `flux` converted
-with `photcal_flux` minus `mag` is 0.003584 to 0.003585 mag. On AA And
+with the official (v3.5) zero point minus `mag` is 0.003584 to 0.003585 mag. On AA And
 `EPOCH_PHOTOMETRY` (2026-12-08): G 0.003584 to 0.003585, BP 0.005961 to
 0.005962, RP 0.000043 to 0.000044.
 
-**Zero-point unit.** The zero point of `photcal_flux` carries the flux
-columns' own unit text, `'electron'.s**-1`, as the product declares it on
+**Zero-point unit.** The zero-point flux of the two Pogson groups and the
+LinearFlux reference carry the flux columns' own unit text, `'electron'.s**-1`, as the product declares it on
 its flux FIELDs. One spelling per file: until 2026-12-08 the plugin wrote
 `electron / s` on the zero point and `'electron'.s**-1` on the columns, and
 Astropy then read the two as different units, so flux could not be
@@ -808,7 +836,7 @@ bytes), 137 of them `SM`, one per transit. Check in TOPCAT on
 
 | Expression | Result | Meaning |
 |---|---|---|
-| `25.6273 - 2.5*log10(flux) - mag` | 0.003584 to 0.003585 | the flux PhotCal (v3.5) gives `mag` + 0.0036 (section 4) |
+| `25.6273 - 2.5*log10(flux) - mag` | 0.003584 to 0.003585 | the v3.5 flux PhotCal gives `mag` + 0.0036 (section 4) |
 
 ### Step 6. Transit light curves (`EPOCH_PHOTOMETRY`)
 

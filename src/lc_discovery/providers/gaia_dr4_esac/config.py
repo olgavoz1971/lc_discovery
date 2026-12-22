@@ -120,10 +120,10 @@ LINKING_PARAMETER = "SOURCE_ID"
 # (v3.5) BP 25.3373, RP 24.7747 (same sources; checked on AA And's
 # EPOCH_PHOTOMETRY: mag + 2.5*log10(flux) = 25.33134 for BP, 24.77466 for RP).
 #
-# The flux PhotCal of every issued light curve uses the official value; the
-# archive's own mag column keeps the processing value, so flux -> mag with the
-# issued PhotCal gives mag + offset (G 0.0036, BP 0.0060, RP 0.0000), not mag.
-# Both PhotCal GROUPs say so in their DESCRIPTION.
+# The flux of every issued light curve has a Pogson PhotCal for each value, none
+# preferred (proposal 3.3); the archive's own mag column keeps the processing
+# value, so flux -> mag gives mag with v3.4 and mag + offset (G 0.0036, BP 0.0060,
+# RP 0.0000) with v3.5. The PhotCal GROUPs say so in their DESCRIPTION.
 GAIA_DR4_G_FILTER_IDENTIFIER = "GAIA/GAIA4.G"
 GAIA_DR4_G_ZERO_POINT_FLUX = 1.0  # electron/s, all bands
 GAIA_DR4_G_ZERO_POINT_MAG = 25.6273  # official, passbands v3.5

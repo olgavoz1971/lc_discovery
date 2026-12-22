@@ -6,25 +6,26 @@
 - Transit sampling (``issue_transit_band``): one band (G, BP or RP) of the
   three in the file, one row per transit with a time in that band.
 
-Time metadata comes from the file's own TIMESYS. Each issued light curve
-carries two PhotCals (docs/providers/gaia_dr4_esac.md, section 4):
+Time metadata comes from the file's own TIMESYS. Each issued light curve is one
+measurement (``measure`` GROUP: flux, its error and signal-to-noise ratio, mag,
+mag_error, time, transit flags) with these calibrations (PHOTCAL GROUPs, which list
+values only; docs/providers/gaia_dr4_esac.md, section 4):
 
-- ``mag``, ``mag_error``: the file's own PhotCal for the band (filter, zero-point flux in
-  Jy, Vega, wavelength), plus reference magnitude 0, the meaning of a Vega
-  zero-point flux (the flux of a magnitude-0 source); converts magnitudes to
-  Jy. The magnitudes are the archive's, on the processing zero point (v3.4).
+- ``flux`` (electron/s), three groups, none marked as preferred:
+  ``Pogson`` with the processing zero point (passbands v3.4), ``Pogson`` with the
+  official one (v3.5), both from ``config.GAIA_DR4_BANDS`` and not in the file; and
+  ``LinearFlux`` to Jy with the file's own zero-point flux (3328.164 Jy for G),
+  our choice (``_linear_photcal_description``). Each has its own ``photCalIdentifier``.
+- ``mag``: the file's own PhotCal for the band (filter, zero-point flux in Jy,
+  Vega, wavelength), plus reference magnitude 0, the meaning of a Vega zero-point
+  flux. The magnitudes are the archive's, on the processing zero point (v3.4).
   ``mag_error`` is not in the archive: volightcurve calculates it from
-  ``flux_over_error`` (``_add_mag_error``). The archive has the two columns
-  in one PhotCal GROUP; here ``flux_over_error`` is in the GROUP of ``flux``.
-- ``flux``, ``flux_error`` (electron/s), ``flux_over_error`` (no unit): the pair (1 electron/s, ZP) with the
-  band's official DR4 zero point (v3.5) from ``config.GAIA_DR4_BANDS``. It is
-  not in the file (see config.py and
-  docs/providers/gaia_dr4_esac/gaia_dr4_photometric_calibration.md).
+  ``flux_over_error`` (``_add_mag_error``).
 
-The two zero points differ (G 0.0036, BP 0.0060, RP 0 mag), so flux -> mag
-with the issued PhotCal gives the archive ``mag`` + that offset. This is
-stated in the issued file: in each PhotCal GROUP's DESCRIPTION, in the FIELD
-descriptions and in an INFO ``photometric_system``.
+The two Pogson zero points differ (G 0.0036, BP 0.0060, RP 0 mag): flux -> mag with
+the v3.4 group gives the archive ``mag``, with the v3.5 group ``mag`` + that offset.
+The GROUP DESCRIPTIONs, the FIELD descriptions and an INFO ``photometric_system``
+say so.
 
 Optional, temporary check (data-sniffing experiment; switch
 ``config.CHECK_PROCESSING_ZERO_POINT``): the file's own ``mag`` and ``flux``
@@ -41,7 +42,14 @@ from dataclasses import dataclass
 import numpy as np
 from astropy.io.votable import parse as parse_votable
 from astropy.table import MaskedColumn, Table
-from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import (
+    LinearFluxZeroPoint,
+    Measurement,
+    PhotCal,
+    PhotDM,
+    PhotometryFilter,
+    write_vo_lightcurve,
+)
 
 from lc_discovery.providers.gaia_dr4_esac import config
 
@@ -62,7 +70,7 @@ _FLAT_SERIES = (
     ("mag", "sm_mag", "af_mag"),
 )
 _FLUX_OUTPUTS = ("flux", "flux_error")
-_FLUX_SNR = "flux_over_error"  # in the PhotCal GROUP of flux, as in the archive file
+_FLUX_SNR = "flux_over_error"
 _MAG_ERROR = "mag_error"  # added, not in the archive
 _MAG_OUTPUTS = ("mag", _MAG_ERROR)
 _CALIBRATED_OUTPUTS = _FLUX_OUTPUTS + _MAG_OUTPUTS
@@ -80,17 +88,59 @@ def _offset_text(band: config.GaiaBand) -> str:
 
 # Texts written into the issued VOTable. They state values from config, so a
 # changed constant changes the text with it.
-def _flux_photcal_description(band: config.GaiaBand) -> str:
-    """DESCRIPTION of the electron/s PhotCal GROUP of one band."""
+def _pogson_photcal_description(band: config.GaiaBand, official: bool) -> str:
+    """DESCRIPTION of one electron/s Pogson PhotCal GROUP of a band."""
     c, off = band.code, _offset_text(band)
+    if official:
+        text = (
+            f"Gaia DR4 official {c} zero point (passbands v3.5): {band.zero_point_mag} mag for "
+            f"{config.GAIA_DR4_G_ZERO_POINT_FLUX:g} electron/s, the released value. flux "
+            f"converted with it gives mag + {off} ({c}_v3.5 = {c}_archive + {off})."
+        )
+    else:
+        text = (
+            f"Gaia DR4 processing {c} zero point (passbands v3.4): "
+            f"{band.processing_zero_point_mag} mag for {config.GAIA_DR4_G_ZERO_POINT_FLUX:g} "
+            "electron/s, used to compute every archive magnitude; flux converted with it gives "
+            "the mag column."
+        )
     return (
-        f"Gaia DR4 official {c} zero point (passbands v3.5): {band.zero_point_mag} mag "
-        f"for {config.GAIA_DR4_G_ZERO_POINT_FLUX:g} electron/s. Added by lc_discovery; the archive "
-        "product does not carry it. The archive mag column was computed with the processing zero "
-        f"point (passbands v3.4), {band.processing_zero_point_mag} mag, so flux converted "
-        f"with this calibration gives mag + {off} ({c}_v3.5 = {c}_archive + {off}). "
-        f"Sources: {config.PHOTOMETRIC_SYSTEM_REFERENCES}."
+        f"{text} Added by lc_discovery; the archive product does not carry it. The "
+        f"photCalIdentifier is ours. Sources: {config.PHOTOMETRIC_SYSTEM_REFERENCES}."
     )
+
+
+def _linear_reference_flux(band: config.GaiaBand, reference_magnitude: float) -> float:
+    """Flux in electron/s of a source of ``reference_magnitude`` on the processing zero point.
+
+    10^(0.4 (ZP_v3.4 - m0)), six significant digits (as in the annotation proposal, 5.1).
+    """
+    return float(f"{10 ** (0.4 * (band.processing_zero_point_mag - reference_magnitude)):.6g}")
+
+
+def _linear_photcal_description(band: config.GaiaBand, zp_flux: float, zp_flux_unit: str,
+                                reference_flux: float) -> str:
+    """DESCRIPTION of the LinearFlux PhotCal GROUP of a band (flux in electron/s to Jy)."""
+    c = band.code
+    return (
+        f"flux in electron/s to flux density in {zp_flux_unit}: f = {zp_flux:g} {zp_flux_unit} x "
+        f"flux / {reference_flux:g} electron/s. This calibration is an arbitrary choice of "
+        f"lc_discovery. {zp_flux:g} {zp_flux_unit} is the archive product's own zero-point flux "
+        f"of the {c} magnitudes; we read it as the flux of a magnitude-0 source on the processing "
+        f"zero point (passbands v3.4, {band.processing_zero_point_mag} mag for 1 electron/s), so "
+        f"the reference is 10^(0.4 x {band.processing_zero_point_mag}) electron/s. The archive "
+        "does not say so. An alternative is the c_nu of ESA's passband files (zeropt_v3.4.txt, "
+        "zeropt_v3.5.txt in gaia-dr4-passbands-20261218.zip, read in W m-2 Hz-1 for 1 "
+        f"electron/s), which gives {_ESA_C_NU_JY[c][0]} Jy (v3.4) or {_ESA_C_NU_JY[c][1]} Jy (v3.5) "
+        f"for {c} = 0, not {zp_flux:g} {zp_flux_unit}. The photCalIdentifier is ours."
+    )
+
+
+# Flux density of a Vega magnitude-0 source from ESA's c_nu, per band: (v3.4, v3.5), in Jy.
+# c_nu * 1e26 * 10^(0.4 ZpVEG), from zeropt_v3.4.txt and zeropt_v3.5.txt (ESA,
+# gaia-dr4-passbands-20261218.zip); c_nu in W m-2 Hz-1 reproduces ESA's ZpAB.
+# Mentioned as the alternative only; not used.
+_ESA_C_NU_JY = {"G": ("3336.45", "3336.96"), "BP": ("3674.76", "3679.05"), "RP": ("2626.81", "2622.95")}
 
 
 def _mag_photcal_description(band: config.GaiaBand) -> str:
@@ -100,9 +150,9 @@ def _mag_photcal_description(band: config.GaiaBand) -> str:
         "Calibration of the archive mag column, from the archive product's own PhotCal "
         "(filter, zero-point flux, magnitude system, wavelength). Reference magnitude 0 is added "
         "by lc_discovery: a Vega zero-point flux is the flux of a magnitude-0 source. The "
-        f"magnitudes are the archive's, computed with the processing {c} zero point (passbands v3.4), "
-        f"{band.processing_zero_point_mag} mag for 1 electron/s; on the official DR4 "
-        f"system (passbands v3.5, {band.zero_point_mag} mag) {c} = mag + {_offset_text(band)}. "
+        f"magnitudes are the archive's, computed from flux with the processing {c} zero point "
+        f"(passbands v3.4), {band.processing_zero_point_mag} mag for 1 electron/s; on the official "
+        f"DR4 system (passbands v3.5, {band.zero_point_mag} mag) {c} = mag + {_offset_text(band)}. "
         f"Sources: {config.PHOTOMETRIC_SYSTEM_REFERENCES}."
     )
 
@@ -111,12 +161,14 @@ def _calibration_notes(band: config.GaiaBand) -> dict[str, str]:
     """Texts added after the archive description of the calibrated columns."""
     c = band.code
     return {
-        "flux": f"Its PhotCal uses the official DR4 {c} zero point {band.zero_point_mag} (v3.5).",
-        "flux_error": "Same PhotCal as flux.",
+        "flux": (
+            f"Three calibrations, none preferred: {c} zero point {band.processing_zero_point_mag} "
+            f"(processing, v3.4), {band.zero_point_mag} (official, v3.5), and a linear one to Jy."
+        ),
         "mag": (
             "Values as in the Gaia archive, computed with the processing zero point "
             f"{band.processing_zero_point_mag} (v3.4). Official DR4 (v3.5) {c} = mag + "
-            f"{_offset_text(band)}; converting flux with its PhotCal gives that value, not this one."
+            f"{_offset_text(band)}."
         ),
     }
 
@@ -126,14 +178,14 @@ def _photometric_system_info(band: config.GaiaBand) -> dict:
     c, off = band.code, _offset_text(band)
     return {
         "name": "photometric_system",
-        "value": f"Gaia DR4 {c}: flux PhotCal v3.5 (official), mag column v3.4 (processing)",
+        "value": f"Gaia DR4 {c}: flux PhotCals v3.4 and v3.5, mag column v3.4 (processing)",
         "content": (
             f"Gaia DR4 publishes two {c} zero points for fluxes in electron/s: "
             f"{band.processing_zero_point_mag} (passbands v3.4, used to compute every "
             f"archive magnitude) and {band.zero_point_mag} (passbands v3.5, the official "
-            "released value). The flux PhotCal here uses the official value; the mag column is the "
-            f"archive's. Hence converting flux with its PhotCal gives mag + {off}, not the "
-            f"mag column. Sources: "
+            "released value). flux has a PhotCal for each; the mag column is the archive's. "
+            f"Converting flux with the v3.4 PhotCal gives the mag column, with the v3.5 PhotCal "
+            f"mag + {off}. Sources: "
             f"{config.PHOTOMETRIC_SYSTEM_REFERENCES}."
         ),
     }
@@ -231,33 +283,55 @@ class ArchivePhotCal:
         )
         return PhotDM(photcal=photcal, photometry_filter=photometry_filter)
 
-    def flux_photdm(self, flux_unit: str, band: config.GaiaBand) -> PhotDM:
-        """PhotDM for electron/s flux columns: the pair (1 flux_unit, band zero point).
+    def flux_photdms(self, flux_unit: str, band: config.GaiaBand) -> list[PhotDM]:
+        """Calibrations of the electron/s flux: Pogson v3.4, Pogson v3.5, LinearFlux to Jy.
 
-        The zero point is the band's official DR4 value (passbands v3.5,
-        ``config.GAIA_DR4_BANDS``), not a product value; see config.py.
-        Filter, magnitude system and wavelength are the product's. The
-        DESCRIPTION states the zero point, its sources, and the offset from
-        the archive mag.
+        The two Pogson zero points are the band's DR4 values (``config.GAIA_DR4_BANDS``),
+        not product values; see config.py. The LinearFlux group uses the product's
+        zero-point flux and our reading of it (``_linear_photcal_description``). Filter,
+        magnitude system and wavelength are the product's.
 
         Args:
             flux_unit (str): VOUnit text of the flux columns, as the issued file carries it.
             band (config.GaiaBand): Band of these fluxes.
 
         Returns:
-            PhotDM: Converts these fluxes to Gaia magnitudes in the band.
+            list[PhotDM]: One object per group, each with its own ``photCalIdentifier``.
         """
         photometry_filter = self.photometry_filter()
-        photcal = PhotCal(
-            zp_flux=config.GAIA_DR4_G_ZERO_POINT_FLUX,
-            zp_flux_unit=flux_unit,
-            zp_mag=band.zero_point_mag,
-            zp_mag_unit="mag",
-            mag_sys=self.magnitude_system,
-            photometry_filter=photometry_filter,
-            description=_flux_photcal_description(band),
+
+        def photdm(identifier: str, description: str, **zero_point) -> PhotDM:
+            photcal = PhotCal(
+                **zero_point,
+                mag_sys=self.magnitude_system,
+                photometry_filter=photometry_filter,
+                identifier=f"{self.filter_id}/{identifier}",
+                description=description,
+            )
+            return PhotDM(photcal=photcal, photometry_filter=photometry_filter)
+
+        def pogson(zero_point_mag: float, version: str, official: bool) -> PhotDM:
+            return photdm(
+                f"{self.magnitude_system}/{version}",
+                _pogson_photcal_description(band, official),
+                zp_flux=config.GAIA_DR4_G_ZERO_POINT_FLUX, zp_flux_unit=flux_unit,
+                zp_mag=zero_point_mag, zp_mag_unit="mag",
+            )
+
+        reference_flux = _linear_reference_flux(band, self.zp_mag if self.zp_mag is not None else 0.0)
+        linear = photdm(
+            self.zp_flux_unit,
+            _linear_photcal_description(band, self.zp_flux, self.zp_flux_unit, reference_flux),
+            zero_point=LinearFluxZeroPoint(
+                zp_flux=self.zp_flux, zp_flux_unit=self.zp_flux_unit,
+                zp_mag=reference_flux, zp_mag_unit=flux_unit,
+            ),
         )
-        return PhotDM(photcal=photcal, photometry_filter=photometry_filter)
+        return [
+            pogson(band.processing_zero_point_mag, "v3.4", official=False),
+            pogson(band.zero_point_mag, "v3.5", official=True),
+            linear,
+        ]
 
 
 def _fail(source_id, message: str, product: str = _CCD_PRODUCT) -> ValueError:
@@ -734,7 +808,7 @@ def _write_light_curve(
     n_input_rows: int,
     extra_table_params: list[dict] | None = None,
 ) -> bytes:
-    """Runs the optional zero-point check, adds ``mag_error`` and the two PhotCals, writes the VOTable.
+    """Runs the optional zero-point check, adds ``mag_error``, the PhotCals and the measurement, writes the VOTable.
 
     Args:
         out_table (astropy.table.Table): Issued columns with ``flux``,
@@ -767,9 +841,22 @@ def _write_light_curve(
     mag_photdm = archive_photcal.mag_photdm(band)
     _add_mag_error(out_table, mag_photdm)
     # flux_unit is the flux columns' own VOUnit text (_flux_unit_text).
-    flux_photdm = archive_photcal.flux_photdm(flux_unit, band)
-    photdms = {name: flux_photdm for name in (*_FLUX_OUTPUTS, _FLUX_SNR)}
-    photdms.update({name: mag_photdm for name in _MAG_OUTPUTS})
+    calibrations = {"flux": archive_photcal.flux_photdms(flux_unit, band), "mag": [mag_photdm]}
+    measurement = Measurement(
+        {
+            "obs_time": "time.epoch",
+            "flux": "phot.flux",
+            "flux_error": "stat.error;phot.flux",
+            _FLUX_SNR: "stat.snr;phot.flux",
+            "mag": "phot.mag",
+            _MAG_ERROR: "stat.error;phot.mag",
+            **{name: "meta.code.qual" for name in _TRANSIT_COLUMNS[1:]},
+        },
+        description=(
+            "flux and mag are one value of one transit or CCD observation; the transit flags "
+            "are repeated on every row of the transit."
+        ),
+    )
     table_params = [
         {"name": param.name, "value": str(param.value), "datatype": param.datatype}
         for param in table_element.params
@@ -786,13 +873,14 @@ def _write_light_curve(
         ra=ra_deg,
         dec=dec_deg,
         binary=False,
-        photdms=photdms,
+        calibrations=calibrations,
+        measurements=[measurement],
         infos=[_photometric_system_info(band)],
         table_params=table_params,
     )
     logger.info(
         "%s issued %s source_id=%s band=%s input_rows=%s rows=%s filter=%s "
-        "flux zero point=%s (mag column implies %s)",
+        "flux zero points=%s (v3.4), %s (v3.5) (mag column implies %s)",
         config.DISPLAY_NAME,
         product,
         source_id,
@@ -800,6 +888,7 @@ def _write_light_curve(
         n_input_rows,
         len(out_table),
         archive_photcal.filter_id,
+        band.processing_zero_point_mag,
         band.zero_point_mag,
         "not checked" if implied_zero_point is None else f"{implied_zero_point:.5f}",
     )
