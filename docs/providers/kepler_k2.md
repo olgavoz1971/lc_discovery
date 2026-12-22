@@ -109,8 +109,16 @@ in the table description of every product that carries them.
 
 The zero point is attached **from the unit read from the file**, for known and unknown authors
 alike (electron or counts per second); the mission comes from the key. A flux with another unit
-gets the passband only. Background columns never get a zero point. Convert to magnitudes before
-any normalisation: after normalisation the e-/s scale is lost.
+gets the passband only. Background columns get no PhotCal at all: they are not values. Convert
+to magnitudes before any normalisation: after normalisation the e-/s scale is lost.
+
+**Annotation (proposed light-curve annotation, `lightcurve-annotation`, commit `8d67746`,
+sections 3.2 and 3.3).** Each flux column is one measurement, one `GROUP name="measure"`: the
+flux (`phot.flux`), its error (`stat.error;phot.flux`) and `time` (`time.epoch`). The `PHOTCAL`
+group of a flux lists the flux only. `sap_bkg` and its error, when present, are ancillary
+members (`instr.background`, `stat.error;instr.background`) of **every** flux measurement, as
+for TESS (a decision of the developer, 2026-12-22, `docs/providers/tess.md` 3.1); each
+measurement's `DESCRIPTION` says so. No quality column is issued, so there is no flag.
 
 ### 3.3 Filter and magnitude system
 

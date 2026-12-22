@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import io
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from astropy.table import Table
+from volightcurve import VOLightCurve
 
 from lc_discovery.lc_key import decode_lc_key
 from lc_discovery.providers.kepler_k2 import config
@@ -219,7 +221,7 @@ def test_kepler_physical_flux_gets_the_approximate_zero_point():
     """PDCSAP and SAP in e-/s carry 1 count/s and the Kepler zero point 25.1."""
     payload, issued = _issue(_kepler_lc())
     text = payload.decode()
-    assert 'name="zeroPointReferenceMagnitude"' in text and 'value="25.1"' in text
+    assert 'name="referenceMagnitude"' in text and 'value="25.1"' in text
     assert 'unit="count/s"' in text
     flat = " ".join(text.split())
     assert "approximate" in flat and "arXiv:1504.05199" in flat
@@ -228,6 +230,15 @@ def test_kepler_physical_flux_gets_the_approximate_zero_point():
     assert issued.meta["kepmag"] == pytest.approx(12.0)
     assert issued.meta["kic"] == 3228863
     assert issued.meta["quarter"] == 4
+    # One measurement per flux; the background is ancillary in both (as for TESS);
+    # errors and background are in no PHOTCAL group.
+    curve = VOLightCurve(io.BytesIO(payload), strict=True)
+    assert set(curve.calibrations) == {"pdcsap_flux", "sap_flux"}
+    by_value = {m.values()[0]: m for m in curve.measurements}
+    assert sorted(by_value) == ["pdcsap_flux", "sap_flux"]
+    for flux, measurement in by_value.items():
+        assert curve.error_link(flux).column == f"{flux}_err"
+        assert measurement.columns("ancillary") == ["sap_bkg"]
 
 
 def test_k2_flux_gets_the_k2_zero_point():
