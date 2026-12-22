@@ -50,15 +50,23 @@ def test_time_system_names_what_is_unknown(archive):  # noqa: F811
 
 
 def test_calibration_of_a_standard_band(archive):  # noqa: F811
-    photdm = VOLightCurve(io.BytesIO(issue(archive, "B"))).photdms["mag"]
+    curve = VOLightCurve(io.BytesIO(issue(archive, "B")))
+    [photdm] = curve.calibrations["mag"]
     assert photdm.filter.filter_id == "Generic/Johnson.B" and photdm.filter.name == "B"
     assert photdm.photcal.zp_flux.value == 4323.9083402529 and photdm.photcal.mag_sys == "Vega"
     assert "choice of lc_discovery" in " ".join(photdm.photcal.description.split())
+    # One measure group; only mag has a PHOTCAL group; no quality flag.
+    assert set(curve.calibrations) == {"mag"}
+    [measurement] = curve.measurements
+    assert measurement.columns("time") == ["mjd"] and measurement.columns("flag") == []
+    assert sorted(measurement.columns("ancillary")) == sorted(
+        ["flags", "fwhm", "std", "nstars", "color_term", "distance_arcsec", "ccd"])
+    assert curve.error_link("mag").column == "magerr"
 
 
 @pytest.mark.parametrize("band", ["N", "z", "U"])
 def test_nothing_is_invented_for_the_other_bands(archive, band):  # noqa: F811
-    photdm = VOLightCurve(io.BytesIO(issue(archive, band))).photdms["mag"]
+    [photdm] = VOLightCurve(io.BytesIO(issue(archive, band))).calibrations["mag"]
     assert photdm.photcal.zp_flux is None and photdm.photcal.mag_sys is None
     assert photdm.filter.filter_id is None and photdm.filter.name == band
     assert "unknown" in " ".join(photdm.photcal.description.split())

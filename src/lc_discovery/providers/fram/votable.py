@@ -13,7 +13,7 @@ import logging
 
 import numpy as np
 from astropy.table import Column, MaskedColumn, Table
-from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
 
 from lc_discovery.providers.fram import config
 from lc_discovery.providers.fram.catalog import FramRequest
@@ -33,6 +33,23 @@ UNKNOWNS = (
     "(f) the reference frame of the measured positions; "
     "(g) the aperture of the photometry."
 )
+
+
+# Ancillary members of the measure group (proposal 3.2); their roles are the column UCDs.
+# There is no quality flag: the archive does not explain flags. ra_measured,
+# dec_measured, site, image_id and night are not members.
+ANCILLARY = ("flags", "fwhm", "std", "nstars", "color_term", "distance_arcsec", "ccd")
+MEASUREMENT_NOTE = (
+    "flags, fwhm, std, nstars, color_term, distance_arcsec and ccd are ancillary, not values. "
+    "flags is not a quality flag: the archive does not explain its numbers."
+)
+
+
+def _measurement(table: Table) -> Measurement:
+    """Builds the one measure group: time, mag, its error and the ancillary members."""
+    members = {"mjd": "time.epoch", "mag": "phot.mag", "magerr": "stat.error;phot.mag"}
+    members.update({name: table[name].meta["ucd"] for name in ANCILLARY})
+    return Measurement(members, description=MEASUREMENT_NOTE)
 
 
 def _data_warnings(request: FramRequest) -> str:
@@ -67,7 +84,7 @@ def _selection(archive: Table, rows: Table) -> str:
 
 
 def _calibration(band: str) -> PhotDM:
-    """Builds the calibration of the magnitude and its error.
+    """Builds the calibration of the magnitude (a PHOTCAL group lists values only).
 
     Args:
         band (str): Band of the archive.
@@ -86,7 +103,7 @@ def _calibration(band: str) -> PhotDM:
                 zp_mag_unit="mag",
                 mag_sys=config.MAG_SYS,
                 description=(
-                    "Calibration of mag and magerr. The zero point in Jy, the filter identifier and "
+                    "Calibration of mag. The zero point in Jy, the filter identifier and "
                     "the Vega system are a choice of lc_discovery; the archive states none of them. "
                     f"The values are of {identifier} in the SVO Filter Profile Service. That B, V, R, I "
                     "are Johnson-Cousins bands, calibrated against Gaia DR3 synthetic photometry, is "
@@ -109,7 +126,7 @@ def _calibration(band: str) -> PhotDM:
     return PhotDM(
         photcal=PhotCal(
             description=(
-                f"Calibration of mag and magerr. {what}The zero point and the magnitude system are "
+                f"Calibration of mag. {what}The zero point and the magnitude system are "
                 "unknown; none is written."
             )
         ),
@@ -204,7 +221,8 @@ def issue_votable(archive: Table, request: FramRequest) -> bytes:
         timescale=config.TIMESCALE,
         timeorigin=config.MJD_ORIGIN,
         binary=False,
-        photdms={"mag": calibration, "magerr": calibration},
+        calibrations={"mag": [calibration]},
+        measurements=[_measurement(table)],
         infos=[
             {"name": "data_warnings", "value": warnings},
             {"name": "not_stated_by_the_archive", "value": UNKNOWNS},

@@ -144,6 +144,11 @@ The values are unchanged.
 
 Left out: `time` (it is `mjd` written as a date; no difference in 25 235 rows) and `good` (always 1).
 
+**The measure group (Proposal 3.2).** There is one: time `mjd`, value `mag`, error `magerr`. `flags`, `fwhm`,
+`std`, `nstars`, `color_term`, `distance_arcsec` and `ccd` are ancillary members, with the UCDs of their columns.
+There is no quality flag, because the archive does not explain `flags`. `ra_measured`, `dec_measured`, `site`,
+`image_id` and `night` are not members.
+
 ### What the archive does not tell
 
 The file names all of it as unknown:
@@ -173,6 +178,7 @@ archive gives neither a zero point nor a magnitude system. The file says so.
 - **N** is the channel without a filter, so it is not a standard band.
 - **z** is only on the La Palma telescope; its system is not known.
 - A band that is not in this table is issued too, without a calibration.
+- The PHOTCAL group lists `mag` only; `magerr` is in no PHOTCAL group (Proposal 3.3).
 
 ## 7. Precision
 
