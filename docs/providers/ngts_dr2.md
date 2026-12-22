@@ -248,8 +248,11 @@ science goal of the survey." So `flux` cannot be converted to a magnitude, and n
 | Effective wavelength | 671.5 nm (SVO Filter Profile Service, 2026-12-16) |
 | Zero point | none |
 
-The photcal group in the file has the filter and a description that says this. It also connects `flux`
-with `flux_err`.
+The photcal group in the file has the filter and a description that says this. It lists `flux` only;
+`flux_err` is in no photcal group (Proposal 3.3).
+
+**The measure group (Proposal 3.2):** time `hjd`, value `flux`, error `flux_err`, and `flag` as the quality
+flag (`meta.code.qual`). There are no ancillary members.
 
 The aperture has a radius of 3 pixels, 15 arcsec (the survey paper, section 5.4), so close neighbours
 add their light.

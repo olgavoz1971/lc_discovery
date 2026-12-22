@@ -171,9 +171,12 @@ def test_equal_flags_with_another_flux_are_a_warning(ngts_archive, monkeypatch):
 def test_time_filter_and_no_zero_point(ngts_archive):
     lightcurve = VOLightCurve(io.BytesIO(fetch()))
     assert (lightcurve.timesys.refposition, lightcurve.timesys.timescale) == ("HELIOCENTER", "UTC")
-    photdm = lightcurve.photdms["flux"]
+    [photdm] = lightcurve.calibrations["flux"]
     assert photdm.filter.filter_id == "Paranal/NGTS.NGTS"
-    assert photdm.photcal.zp_flux is None and photdm.photcal.zp_mag is None
+    # No zero point is written; the reader shows the PhotDM 1.1 default reference (0 mag) as a default.
+    assert photdm.photcal.zp_flux is None and photdm.photcal.zero_point.reference_is_default
+    [measurement] = lightcurve.measurements
+    assert measurement.columns("time") == ["hjd"] and measurement.columns("flag") == ["flag"]
     assert lightcurve.error_link("flux").column == "flux_err"
     assert str(lightcurve.table["flux"].unit) == "adu / s"
 

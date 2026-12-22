@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 from astropy import units as u
 from astropy.table import Column, MaskedColumn, Table
-from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
 
 from lc_discovery.catalog_schema import empty_catalog_table, validate_catalog_table
 from lc_discovery.lc_key import encode_lc_key
@@ -186,12 +186,19 @@ def assignment_check(
     return True, f"OK: the light curve fits the star list of the same release. {numbers}"
 
 
+# The measure group (proposal 3.2): time, flux, its error and the ESO quality flag.
+_MEASUREMENT = Measurement(
+    {"hjd": "time.epoch", "flux": "phot.flux", "flux_err": "stat.error;phot.flux",
+     "flag": "meta.code.qual"}
+)
+
+
 def _calibration() -> PhotDM:
     """Builds the photometry description of the flux: a filter and no zero point."""
     return PhotDM(
         photcal=PhotCal(
             description=(
-                "Calibration of flux and flux_err. There is no zero point on purpose: \"The NGTS "
+                "Calibration of flux. There is no zero point on purpose: \"The NGTS "
                 "pipeline performs only relative photometry as an absolute photometric calibration "
                 f"is not necessary for the primary science goal of the survey\" ({config.RELEASE_URL}, "
                 "section 5). The filter is Paranal/NGTS.NGTS of the SVO Filter Profile Service, 520 "
@@ -269,7 +276,8 @@ def issue_votable(star: NgtsStar, rows: Table, agrees: bool, check: str) -> byte
         timescale=config.TIMESCALE,
         timeorigin=0.0,
         binary=True,  # up to 250 000 rows
-        photdms={"flux": calibration, "flux_err": calibration},
+        calibrations={"flux": [calibration]},
+        measurements=[_MEASUREMENT],
         infos=[
             {"name": "assignment_check", "value": check},
             {"name": "data_warnings", "value": DATA_WARNINGS},
