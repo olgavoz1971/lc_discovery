@@ -399,6 +399,8 @@ def _check_flux_calibrations(volc, filter_id: str, band) -> None:
     assert str(linear.zp_flux.unit) == "Jy" and str(linear.zp_mag.unit) == "electron / s"
     assert linear.zp_mag.value == pytest.approx(10 ** (0.4 * band.processing_zero_point_mag), rel=5e-6)  # 6 digits
     assert volc.calibration_problems() == {}
+    # meta.main on the official group only (our recommendation, an experiment).
+    assert [r["main"] for r in volc.calibrations_of("flux")] == [False, True, False]
 
 
 def test_ccd_sampling_one_row_per_ccd_with_archive_calibration(monkeypatch):

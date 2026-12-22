@@ -104,6 +104,11 @@ def _pogson_photcal_description(band: config.GaiaBand, official: bool) -> str:
             "electron/s, used to compute every archive magnitude; flux converted with it gives "
             "the mag column."
         )
+    if official:
+        text += (
+            " Marked meta.main: the calibration lc_discovery recommends for this flux (our "
+            "experiment; the proposed annotation marks no group as preferred)."
+        )
     return (
         f"{text} Added by lc_discovery; the archive product does not carry it. The "
         f"photCalIdentifier is ours. Sources: {config.PHOTOMETRIC_SYSTEM_REFERENCES}."
@@ -296,13 +301,16 @@ class ArchivePhotCal:
             band (config.GaiaBand): Band of these fluxes.
 
         Returns:
-            list[PhotDM]: One object per group, each with its own ``photCalIdentifier``.
+            list[PhotDM]: One object per group, each with its own ``photCalIdentifier``;
+                the v3.5 group is marked ``main`` (our recommendation, conventions 5.18
+                of volightcurve).
         """
         photometry_filter = self.photometry_filter()
 
-        def photdm(identifier: str, description: str, **zero_point) -> PhotDM:
+        def photdm(identifier: str, description: str, main: bool = False, **zero_point) -> PhotDM:
             photcal = PhotCal(
                 **zero_point,
+                main=main,
                 mag_sys=self.magnitude_system,
                 photometry_filter=photometry_filter,
                 identifier=f"{self.filter_id}/{identifier}",
@@ -314,6 +322,7 @@ class ArchivePhotCal:
             return photdm(
                 f"{self.magnitude_system}/{version}",
                 _pogson_photcal_description(band, official),
+                main=official,  # our recommendation (meta.main, an experiment)
                 zp_flux=config.GAIA_DR4_G_ZERO_POINT_FLUX, zp_flux_unit=flux_unit,
                 zp_mag=zero_point_mag, zp_mag_unit="mag",
             )

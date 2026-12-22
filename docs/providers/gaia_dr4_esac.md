@@ -434,8 +434,12 @@ and RP below):
 | linear | `flux` | `LinearFlux` | `3328.164 Jy` (product) | `1.77615e10 'electron'.s**-1` | `GAIA/GAIA4.G/Jy` |
 | `photcal_mag` | `mag` | `Pogson` | `3328.164 Jy` (product) | **0** | none |
 
-No group is marked as preferred (proposal 3.3, "Refined calibrations"); a
-client chooses by `photCalIdentifier`. The identifiers are ours; each
+The proposal marks no group as preferred (3.3, "Refined calibrations"; a
+client chooses by `photCalIdentifier`) and keeps such a mark an open issue. As
+an experiment (volightcurve conventions, rule 5.18), the official v3.5 group is
+written with `ucd="phot;meta.main"`: the calibration lc_discovery recommends.
+Its DESCRIPTION says so. The host application converts with it and warns that
+the flux has other calibrations. The identifiers are ours; each
 DESCRIPTION says so. All groups carry the product's `filterIdentifier`,
 `magnitudeSystem` (`Vega`) and `effectiveWavelength`, and a `DESCRIPTION`
 explaining where their values come from. For a `transit` BP or RP light curve
