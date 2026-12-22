@@ -281,10 +281,23 @@ def test_quality_flag_adds_the_failed_checks():
 def test_calibration(server, name, identifier, wavelength):
     payload = _curves(server)[name].votable
     issued = load_issued(payload)
-    for column in ("mag", "mag_err", "flux", "flux_err"):
+    for column in ("mag", "flux"):
         assert issued.photdms[column].photcal.zp_flux.value == 3631.0
         assert issued.photdms[column].filter.filter_id == identifier
-    assert set(issued.photdms) == {"mag", "mag_err", "flux", "flux_err"}
+    assert set(issued.photdms) == {"mag", "flux"}  # a photcal group lists values only
+    # One measure group: flux and mag are one value; mjd is the start of the exposure.
+    import io
+
+    from volightcurve import VOLightCurve
+
+    curve = VOLightCurve(io.BytesIO(payload), strict=True)
+    [measurement] = curve.measurements
+    assert sorted(measurement.values()) == ["flux", "mag"]
+    assert measurement.columns("time") == ["mjd"] and measurement.columns("flag") == ["quality_flag"]
+    assert sorted(measurement.columns("ancillary")) == sorted(
+        ["err_code", "chi_n", "mag5sig", "sky", "maj", "min", "phi", "apfit"])
+    assert b'<FIELDref ref="mjd" ucd="time.start"/>' in payload
+    assert curve.error_link("mag").column == "mag_err" and curve.error_link("flux").column == "flux_err"
     assert (b"Misc/" in payload) == (identifier is not None)
     if wavelength:
         assert repr(wavelength).encode() in payload

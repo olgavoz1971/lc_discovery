@@ -110,7 +110,15 @@ sign, for example -12.870 for -25834 µJy.
 
 **Calibration:** AB, 3631 Jy, for both the magnitude and the flux. The result page gives
 m = -2.5 log10(µJy) + 23.9 and names ATLAS Refcat2 as the source of the zero points. The identifiers and wavelengths are
-from the SVO Filter Profile Service, with all its digits.
+from the SVO Filter Profile Service, with all its digits. The PHOTCAL group lists `mag` and `flux` only; the errors are
+in none (Proposal 3.3).
+
+**The measure group (Proposal 3.2).** There is one: `flux` with `flux_err` and `mag` with `mag_err` are one value. The
+time `mjd` has the role `time.start`, because it is the start of the exposure; its column UCD stays `time.epoch`, which
+the volightcurve writer and reader need for the column that the TIMESYS refers to. `quality_flag` is the flag
+(`meta.code.qual`). `err_code`, `chi_n`, `mag5sig`, `sky`, `maj`, `min`, `phi` and `apfit` are ancillary members with the
+UCDs of their columns. `mag5sig` has the UCD `instr.sensitivity;phot.mag` (a choice of lc_discovery: it is a detection
+threshold, not a value). `ra`, `dec`, `x`, `y` and `obs` are not members.
 
 ## 4. `quality_flag`
 

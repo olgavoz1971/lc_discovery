@@ -10,7 +10,7 @@ import io
 
 import numpy as np
 from astropy.table import MaskedColumn, Table
-from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
 
 from lc_discovery.forced_photometry.atlas import config
 from lc_discovery.forced_photometry.atlas.table import CHECKS, quality_flag
@@ -21,6 +21,26 @@ _CITATION = (
     "Smith et al. 2020, PASP 132, 085002 (transients); Shingles et al. 2021, TNSAN 2021-7 "
     "(this service)"
 )
+
+
+# The measure group (proposal 3.2): flux and mag are one value (m = -2.5 log10(uJy) + 23.9).
+# mjd is the start of the exposure: its role is time.start, its column UCD stays time.epoch
+# (the column that the TIMESYS refers to). quality_flag (ours) is the flag; the other
+# members are ancillary. ra, dec, x, y and obs are not members.
+_ANCILLARY = ("err_code", "chi_n", "mag5sig", "sky", "maj", "min", "phi", "apfit")
+_MEASUREMENT_NOTE = (
+    "One value, given as flux and as mag. mjd is the start of the exposure. quality_flag is a "
+    "decision of lc_discovery. err_code, chi_n, mag5sig, sky, maj, min, phi and apfit are "
+    "ancillary, not values."
+)
+
+
+def _measurement(table: Table) -> Measurement:
+    """Builds the one measure group of the issued table."""
+    members = {"mjd": "time.start", "flux": "phot.flux", "flux_err": "stat.error;phot.flux",
+               "mag": "phot.mag", "mag_err": "stat.error;phot.mag", "quality_flag": "meta.code.qual"}
+    members.update({name: table[name].meta["ucd"] for name in _ANCILLARY})
+    return Measurement(members, description=_MEASUREMENT_NOTE)
 
 
 def filter_of(code: str) -> config.AtlasFilter:
@@ -41,7 +61,7 @@ def _is_difference(request: ForcedRequest) -> bool:
 
 
 def _calibration(code: str, difference: bool) -> PhotDM:
-    """Builds the calibration shared by the magnitude, the flux and their errors.
+    """Builds the calibration shared by the magnitude and the flux (values only).
 
     Args:
         code (str): Filter letter of ATLAS.
@@ -136,7 +156,8 @@ def _build_table(rows: Table, difference: bool) -> Table:
         "checks: 1 large flux_err, 2 err_code not 0, 4 near the detector edge, 8 unusual PSF size, 16 "
         "unusual aperture correction, 32 shallow image or bright sky, 64 failed PSF fit. The exact rules "
         "are in the INFO quality_flag")
-    add("mag5sig", rows["mag5sig"], "phot.mag;stat.max", "5-sigma limiting magnitude of the image", "mag")
+    add("mag5sig", rows["mag5sig"], "instr.sensitivity;phot.mag",
+        "5-sigma limiting magnitude of the image (the detection threshold, not a value)", "mag")
     add("sky", rows["Sky"], "instr.skyLevel", "Sky brightness, magnitude in 1 square arcsec", "mag")
     add("ra", rows["RA"], "pos.eq.ra", "Right ascension at which ATLAS measured this image", "deg")
     add("dec", rows["Dec"], "pos.eq.dec", "Declination at which ATLAS measured this image", "deg")
@@ -281,7 +302,8 @@ def issue_votable(code: str, rows: Table, request: ForcedRequest) -> ForcedLight
         timescale=None,
         timeorigin=config.MJD_ORIGIN,
         binary=False,
-        photdms=dict.fromkeys(("mag", "mag_err", "flux", "flux_err"), calibration),
+        calibrations={"mag": [calibration], "flux": [calibration]},
+        measurements=[_measurement(table)],
         infos=[
             {"name": "quality_flag", "value": "; ".join(f"{bit}: not ({rule})" for bit, rule, _ in CHECKS),
              "content": "A decision of lc_discovery, not an ATLAS product: two published rules are combined "
