@@ -14,7 +14,7 @@ import numpy as np
 from astropy import units as u
 from astropy.coordinates import SkyCoord
 from astropy.table import Column, MaskedColumn, Table
-from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
 
 from lc_discovery.providers.mmt9 import config
 
@@ -62,12 +62,34 @@ WARNINGS = (
 )
 
 
+# Ancillary members of both measure groups (proposal 3.2); their roles are the column UCDs.
+# There is no quality flag: the archive does not explain flags. The other columns
+# (ra_measured, dec_measured, x, y, flux_radius, zp_std, final_frac) are not members.
+ANCILLARY = ("flags", "fwhm", "std", "nstars", "color_term", "distance_arcsec", "channel",
+             "crowding", "concentration", "centroid_offset")
+MEASUREMENT_NOTE = (
+    "flags, fwhm, std, nstars, color_term, distance_arcsec, channel, crowding, concentration and "
+    "centroid_offset are ancillary, not values. flags is not a quality flag: the archive does not "
+    "explain its numbers."
+)
+
+
+def _measurements(table: Table) -> list[Measurement]:
+    """Builds the measure groups of mag and of mag_calib, with the same ancillary members."""
+    ancillary = {name: table[name].meta["ucd"] for name in ANCILLARY}
+    return [
+        Measurement({"mjd": "time.epoch", value: "phot.mag", f"{value}_err": "stat.error;phot.mag",
+                     **ancillary}, description=MEASUREMENT_NOTE)
+        for value in ("mag", "mag_calib")
+    ]
+
+
 def _white_light_calibration() -> PhotDM:
     """Builds the calibration of ``mag``: white light, no zero point in Jy is known."""
     return PhotDM(
         photcal=PhotCal(
             description=(
-                "Calibration of mag and mag_err. White light, without a filter (the archive calls it "
+                "Calibration of mag. White light, without a filter (the archive calls it "
                 "Clear). Each image has a zero point from Gaia DR3 synthetic photometry in V; the archive: "
                 "\"The stored magnitude has the zero point applied but not the color term\" "
                 f"({_HELP}). So mag is not a magnitude in V. The response in white light, the zero point in Jy "
@@ -88,7 +110,7 @@ def _v_calibration() -> PhotDM:
             zp_mag_unit="mag",
             mag_sys=config.MAG_SYS,
             description=(
-                "Calibration of mag_calib and mag_calib_err: white light corrected to V with the colour "
+                "Calibration of mag_calib: white light corrected to V with the colour "
                 "term of the image. The archive: \"The resulting magnitudes are in the Johnson V system, as "
                 f"the Clear band is closest to it\" ({_HELP}). It does not say which V curve is meant and "
                 "gives no zero point in Jy. The filter identifier, the zero point and the Vega system are a "
@@ -218,7 +240,8 @@ def issue_votable(archive: Table, *, ra_deg: float, dec_deg: float, catalogued: 
         coosys_id=_COOSYS_ID,
         coosys_system="ICRS" if catalogued else None,
         coosys_epoch="J2015.5" if catalogued else None,
-        photdms={"mag": white_light, "mag_err": white_light, "mag_calib": v_band, "mag_calib_err": v_band},
+        calibrations={"mag": [white_light], "mag_calib": [v_band]},
+        measurements=_measurements(table),
         infos=[
             {"name": "data_warnings", "value": warnings},
             {"name": "not_stated_by_the_archive", "value": UNKNOWNS},

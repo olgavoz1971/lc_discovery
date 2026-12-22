@@ -52,7 +52,13 @@ def test_both_magnitudes_have_their_own_calibration(mmt_archive):  # noqa: F811
     assert list(curve.table["mag_calib"]) == pytest.approx([10.82674, 10.92674])
     assert list(curve.table["mag_calib_err"]) == list(curve.table["mag_err"])
     assert curve.error_link("mag").column == "mag_err" and curve.error_link("mag_calib").column == "mag_calib_err"
-    white, v_band = curve.photdms["mag"], curve.photdms["mag_calib"]
+    ([white], [v_band]) = curve.calibrations["mag"], curve.calibrations["mag_calib"]
+    assert set(curve.calibrations) == {"mag", "mag_calib"}
+    by_value = {m.values()[0]: m for m in curve.measurements}
+    assert sorted(by_value) == ["mag", "mag_calib"]
+    for measurement in by_value.values():
+        assert measurement.columns("flag") == []
+        assert "channel" in measurement.columns("ancillary") and "x" not in measurement.columns("ancillary")
     assert white is not v_band and white.filter.name == "Clear"
     assert (white.filter.filter_id or None, white.photcal.zp_flux, white.photcal.mag_sys or None) == (None, None, None)
     assert "not a magnitude in V" in " ".join(white.photcal.description.split())

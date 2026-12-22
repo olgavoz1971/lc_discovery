@@ -107,6 +107,12 @@ The values are unchanged.
 
 Left out: `Date` and `Time` (the same time as `MJD`) and `Cat` (the same for the whole file).
 
+**The measure groups (Proposal 3.2).** There are two, with time `mjd`: `mag` with `mag_err`, and `mag_calib` with
+`mag_calib_err`. Both have the same ancillary members, with the UCDs of their columns: `flags`, `fwhm`, `std`, `nstars`,
+`color_term`, `distance_arcsec`, `channel`, `crowding`, `concentration` and `centroid_offset`. There is no quality
+flag, because the archive does not explain `flags`. `ra_measured`, `dec_measured`, `x`, `y`, `flux_radius`, `zp_std`
+and `final_frac` are not members.
+
 ### Two magnitudes
 
 The archive has two magnitudes, and the file gives both, each with its own calibration group:
@@ -155,6 +161,8 @@ The file names all of it as unknown:
 | --- | --- | --- | --- | --- |
 | `mag` | Clear | none | none | none |
 | `mag_calib` | V | `Generic/Johnson.V` | 3617.5031467419 | 546.76 |
+
+Each PHOTCAL group lists its value only; the errors are in no PHOTCAL group (Proposal 3.3).
 
 **`mag`** has no zero point in Jy, because the archive gives neither one nor the response in white light. So it cannot be
 converted to flux.
