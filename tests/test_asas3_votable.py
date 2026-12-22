@@ -68,13 +68,19 @@ def test_calibration_and_time_system(asas_archive):  # noqa: F811
     assert (lightcurve.timesys.refposition, lightcurve.timesys.timescale) == ("HELIOCENTER", "UTC")
     for name in PAIRS:
         assert lightcurve.error_link(name).column == f"{name}_err"
-        photdm = lightcurve.photdms[name]
+        [photdm] = lightcurve.calibrations[name]
         assert photdm.filter.filter_id == "Generic/Johnson.V"
         assert photdm.photcal.zp_flux.value == pytest.approx(3617.5031467419)
         assert photdm.photcal.mag_sys == "Vega"
         text = " ".join(photdm.photcal.description.split())
         assert "Tycho" in text and "choice of lc_discovery" in text and "calculated, not measured" in text
-    assert len({id(lightcurve.photdms[name]) for name in PAIRS}) == 6
+    assert set(lightcurve.calibrations) == set(PAIRS)
+    by_value = {m.values()[0]: m for m in lightcurve.measurements}
+    assert sorted(by_value) == sorted(PAIRS)
+    for name, measurement in by_value.items():
+        assert measurement.columns("time") == ["hjd"]
+        assert measurement.columns("flag") == ["grade"]
+        assert measurement.columns("ancillary") == (["aperture"] if name == "mag" else [])
 
 
 def test_labels_offer_the_star_and_the_field(asas_archive):  # noqa: F811
@@ -97,7 +103,7 @@ def test_document_explains_itself(asas_archive):  # noqa: F811
     table = document.get_first_table()
     text = " ".join(str(table.description).split())
     assert "013725-4540.7: 3 rows, 2 with a value in mag; 013727-4541.0: 1 rows, 1 with a value in mag" in text
-    groups = [group for group in document.resources[0].groups]
+    groups = [group for group in document.resources[0].groups if group.name == "PHOTCAL"]
     texts = [" ".join(str(group.description).split()) for group in groups]
     assert len(set(texts)) == 6
     assert all("a choice of lc_discovery" in text for text in texts)

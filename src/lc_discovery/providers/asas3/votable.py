@@ -14,7 +14,7 @@ from collections import Counter
 
 import numpy as np
 from astropy.table import Column, MaskedColumn, Table
-from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
 
 from lc_discovery.providers.asas3 import config
 
@@ -46,15 +46,16 @@ DATA_WARNINGS = (
 )
 
 
-def _calibration(value: str, error: str, aperture: str) -> PhotDM:
-    """Builds the calibration of one magnitude and its error.
+_MEASUREMENT_NOTE = (
+    "grade is the quality of the frame (A to D), the flag of every magnitude of the row."
+)
 
-    A value and its error are recognised as a pair by their common photcal group, so every
-    aperture needs its own object although the numbers are equal.
+
+def _calibration(value: str, aperture: str) -> PhotDM:
+    """Builds the calibration of one magnitude (a PHOTCAL group lists values only).
 
     Args:
         value (str): Magnitude column.
-        error (str): Its error column.
         aperture (str): Text naming the aperture.
 
     Returns:
@@ -68,7 +69,7 @@ def _calibration(value: str, error: str, aperture: str) -> PhotDM:
             zp_mag_unit="mag",
             mag_sys=config.MAG_SYS,
             description=(
-                f"Calibration of {value} and {error}, {aperture}. The archive on its magnitudes: "
+                f"Calibration of {value}, {aperture}. The archive on its magnitudes: "
                 '"converted to Johnson\'s V using V=v+const calibration only (no color '
                 'correction)"; the constant is the median for Tycho stars, whose V was calculated from '
                 "the Tycho magnitudes VT and BT; accurate on average to about 0.05 mag; "
@@ -88,7 +89,7 @@ def _calibration(value: str, error: str, aperture: str) -> PhotDM:
     )
 
 
-def build_table(rows: Table, designation: str) -> tuple[Table, dict[str, PhotDM]]:
+def build_table(rows: Table, designation: str) -> tuple[Table, dict, list[Measurement]]:
     """Builds the issued table with UCDs and descriptions.
 
     Args:
@@ -96,10 +97,13 @@ def build_table(rows: Table, designation: str) -> tuple[Table, dict[str, PhotDM]
         designation (str): Archive name of the star that was asked for.
 
     Returns:
-        tuple: The table, and the calibration of each photometry column.
+        tuple: The table, the calibrations of each magnitude, and one measure group per
+            magnitude: time ``hjd``, the error, the flag ``grade``; ``aperture`` is ancillary
+            in the group of ``mag``. ``is_requested``, ``flag`` and the ids are not members.
     """
     table = Table()
-    photdms: dict[str, PhotDM] = {}
+    calibrations: dict[str, list[PhotDM]] = {}
+    measurements: list[Measurement] = []
 
     def add(name, values, ucd, description, unit=None):
         kind = MaskedColumn if np.ma.isMaskedArray(values) else Column
@@ -115,7 +119,12 @@ def build_table(rows: Table, designation: str) -> tuple[Table, dict[str, PhotDM]
         add(error_name, errors, "stat.error;phot.mag;em.opt.V",
             f"Error for {name} ({source.replace('MAG', 'MER')}). An average for the whole "
             "frame, not the error of this star", unit="mag")
-        photdms[name] = photdms[error_name] = _calibration(name, error_name, aperture)
+        calibrations[name] = [_calibration(name, aperture)]
+        members = {"hjd": "time.epoch", name: "phot.mag", error_name: "stat.error;phot.mag",
+                   "grade": "meta.code.qual"}
+        if name == "mag":
+            members["aperture"] = "instr.setup"
+        measurements.append(Measurement(members, description=_MEASUREMENT_NOTE))
 
     magnitudes = np.array([rows[f"MAG_{number}"] for number in _APERTURES])
     errors = np.array([rows[f"MER_{number}"] for number in _APERTURES])
@@ -152,7 +161,7 @@ def build_table(rows: Table, designation: str) -> tuple[Table, dict[str, PhotDM]
     if "FLAG" in rows.colnames:
         add("flag", np.asarray(rows["FLAG"], dtype=np.int64), "meta.code",
             "Archive column FLAG. The archive does not explain it and gives it for few stars")
-    return table, photdms
+    return table, calibrations, measurements
 
 
 def _rows_by_star(table: Table) -> str:
@@ -176,7 +185,7 @@ def issue_votable(rows: Table, *, designation: str) -> bytes:
     Returns:
         bytes: VOTable document.
     """
-    table, photdms = build_table(rows, designation)
+    table, calibrations, measurements = build_table(rows, designation)
     contents = _rows_by_star(table)
     name = f"ASAS J{designation}"
     position = (
@@ -192,7 +201,8 @@ def issue_votable(rows: Table, *, designation: str) -> bytes:
         timescale=config.ASAS_TIMESCALE,
         timeorigin=0.0,
         binary=False,
-        photdms=photdms,
+        calibrations=calibrations,
+        measurements=measurements,
         infos=[
             {"name": "data_warnings", "value": DATA_WARNINGS},
             {"name": "rows_by_star", "value": contents},

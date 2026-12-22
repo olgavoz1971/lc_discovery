@@ -212,9 +212,14 @@ with all its digits. The web page of SVO shows it as a calculated value, not a s
 **The photcal groups:**
 
 - Their descriptions say all this.
-- An error column belongs to the value column of the same photcal group. So each of the six pairs
-  (`mag` and `mag_0` to `mag_4`, with their errors) has its own group, although the zero points are
-  equal.
+- A photcal group lists values only (Proposal 3.3): each magnitude (`mag` and `mag_0` to `mag_4`)
+  has its own group, although the zero points are equal. The errors are in no photcal group.
+
+**The measure groups (Proposal 3.2).** There is one per magnitude: time `hjd` (`time.epoch`), the
+magnitude (`phot.mag`), its `_err` (`stat.error;phot.mag`) and `grade` as the flag (`meta.code.qual`).
+`grade` is the quality of the frame, so it is the flag of all six. `aperture` (`instr.setup`) is an
+ancillary member of the group of `mag` only. `is_requested`, `flag`, `designation`, `field` and `frame`
+are not members.
 
 ## 6. Coverage
 
