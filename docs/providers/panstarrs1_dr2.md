@@ -60,7 +60,7 @@ The TAP result is a table of detections, not a light-curve VOTable. The issued p
 - The cuts are applied again per flux: a flux must not be empty or `-999`, and the PSF flux also needs `psfQfPerfect` at least `0.9`. A negative flux is kept. A flux that fails its cut is an empty cell, and so is its error. A row is removed only when `obsTime` is missing or all three fluxes are empty, so an epoch with an aperture or Kron flux but no usable PSF flux is kept.
 - A missing error (empty or `-999`) is an empty cell; it does not remove the row.
 - `obs_time` stays in MJD. `TIMESYS` time origin is `2400000.5`, timescale `tai`, reference position `TOPOCENTER`.
-- The fluxes and errors keep the downloaded numbers. The unit is `Jy`. Each flux and its error share one photcal group, so the file has three: magnitude system AB, flux zero point `3631` Jy, magnitude zero point `0.0` mag, the filter identifier and its name (`g`, `r`, `i`, `z`, `y`). The AB system and its 3631 Jy zero point are cited in `config.py`. Filter identifiers and effective wavelengths:
+- The fluxes and errors keep the downloaded numbers. The unit is `Jy`. Each flux has its own photcal group, which lists the flux only (Proposal 3.3), so the file has three. Each flux also has its own measure group (Proposal 3.2): time `obs_time`, the flux and its error; there is no flag and no ancillary member. The photcal groups have: magnitude system AB, flux zero point `3631` Jy, magnitude zero point `0.0` mag, the filter identifier and its name (`g`, `r`, `i`, `z`, `y`). The AB system and its 3631 Jy zero point are cited in `config.py`. Filter identifiers and effective wavelengths:
 
 | Filter | Identifier | Wavelength |
 | --- | --- | --- |

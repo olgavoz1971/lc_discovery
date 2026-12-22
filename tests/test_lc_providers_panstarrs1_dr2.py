@@ -160,7 +160,7 @@ def test_votable_from_detections_keeps_missing_flux_error():
     assert volc.table.meta["name"] == "PS1 999 r"
     assert volc.table.meta["facility_name"] == config.FACILITY_NAME
     assert volc.coosys.epoch == pytest.approx(expected_coosys)
-    assert volc.photdms["psf_flux_error"].photcal is volc.photdms["psf_flux"].photcal
+    assert "psf_flux" in volc.photdms and "psf_flux_error" not in volc.photdms  # values only
 
 
 def test_resolve_target_name_long_obj_id(provider):
@@ -346,7 +346,7 @@ def test_issued_through_the_core_declares_the_whole_calibration_in_vounits():
     )
     xml = payload.decode("utf-8")
     assert 'version="1.4"' in xml
-    assert xml.count("<GROUP ") == 3  # psf_flux, ap_flux, kron_flux, each with its error
+    assert xml.count("<GROUP ") == 6  # psf_flux, ap_flux, kron_flux: a photcal and a measure group each
     assert 'value="PAN-STARRS/PS1.i"' in xml
     # PhotDM name (short label) next to the identifier: "i", not "PAN-STARRS/PS1.i".
     assert re.search(r'<PARAM [^>]*name="filterName"[^>]*value="i"', xml)
@@ -422,7 +422,7 @@ def test_each_flux_has_its_own_cut_and_a_row_needs_only_one():
 
 
 def test_each_flux_has_its_own_calibration_group():
-    """Three photcal groups, each shared by one flux and its error, same AB calibration."""
+    """Three photcal groups, one per flux, same AB calibration; each flux has its measure group."""
     det = _detections(
         {
             "obsTime": [58000.1],
@@ -435,13 +435,16 @@ def test_each_flux_has_its_own_calibration_group():
             "epochMean": [58000.0],
         }
     )
-    volc = load_issued(
-        votable_from_detections(det, obj_id=999, filter_name="g", ra_deg=10.0, dec_deg=20.0)
-    )
+    from volightcurve import VOLightCurve
+
+    payload = votable_from_detections(det, obj_id=999, filter_name="g", ra_deg=10.0, dec_deg=20.0)
+    curve = VOLightCurve(io.BytesIO(payload), strict=True)
+    assert set(curve.calibrations) == {"psf_flux", "ap_flux", "kron_flux"}
+    assert sorted(m.values()[0] for m in curve.measurements) == ["ap_flux", "kron_flux", "psf_flux"]
     groups = []
     for flux in ("psf_flux", "ap_flux", "kron_flux"):
-        photcal = volc.photdms[flux].photcal
-        assert volc.photdms[f"{flux}_error"].photcal is photcal
-        assert float(photcal.zp_flux.value) == pytest.approx(3631.0)
-        groups.append(photcal)
+        [photdm] = curve.calibrations[flux]
+        assert curve.error_link(flux).column == f"{flux}_error"
+        assert float(photdm.photcal.zp_flux.value) == pytest.approx(3631.0)
+        groups.append(photdm.photcal)
     assert len({id(group) for group in groups}) == 3

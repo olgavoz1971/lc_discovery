@@ -8,7 +8,7 @@ import logging
 import numpy as np
 from astropy import units as u
 from astropy.table import Table
-from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
 
 from lc_discovery.providers.panstarrs1_dr2 import config
 from lc_discovery.providers.panstarrs1_dr2.mean_object_epoch import (
@@ -29,7 +29,8 @@ def votable_from_detections(
 ) -> bytes:
     """Writes one Pan-STARRS1 filter as a calibrated VOTable, through ``volightcurve``.
 
-    Three fluxes are issued, each with its error and its own photcal group:
+    Three fluxes are issued, each with its error, its own photcal group (listing the flux
+    only) and its own measure group (time ``obs_time``, the flux, its error):
     ``psf_flux``, ``ap_flux`` and ``kron_flux`` (``config.DETECTION_FLUXES``), in Jy as
     downloaded. Each flux has its own cut: it must not be missing (empty, or the PS1
     default ``config.MISSING_VALUE``, -999), and the PSF flux also needs
@@ -107,7 +108,8 @@ def votable_from_detections(
     out["obs_time"] = np.array([time_value for time_value, _cells in kept], dtype=float)
     out["obs_time"].unit = "d"
     out["obs_time"].info.meta = {"ucd": "time.epoch"}
-    photdms = {}
+    calibrations = {}
+    measurements = []
     for out_name, _flux, _error in config.DETECTION_FLUXES:
         error_name = f"{out_name}_error"
         out[out_name] = np.ma.masked_invalid(
@@ -120,9 +122,10 @@ def votable_from_detections(
         )
         out[error_name].unit = "Jy"
         out[error_name].info.meta = {"ucd": "stat.error;phot.flux"}
-        calibration = _calibration(band)  # one photcal group per flux and its error
-        photdms[out_name] = calibration
-        photdms[error_name] = calibration
+        calibrations[out_name] = [_calibration(band)]  # one photcal group per flux
+        measurements.append(Measurement(
+            {"obs_time": "time.epoch", out_name: "phot.flux", error_name: "stat.error;phot.flux"}
+        ))
 
     buffer = io.BytesIO()
     write_vo_lightcurve(
@@ -141,7 +144,8 @@ def votable_from_detections(
         publication_id=config.PUBLICATION_BIBCODE,
         facility_name=config.FACILITY_NAME,
         instrument_name=config.INSTRUMENT_NAME,
-        photdms=photdms,
+        calibrations=calibrations,
+        measurements=measurements,
     )
     logger.info(
         "%s issued obj_id=%s filter=%s n_rows=%s",
@@ -160,7 +164,7 @@ def _calibration(band: config.Ps1BandSpec) -> PhotDM:
         band (config.Ps1BandSpec): Band specification.
 
     Returns:
-        PhotDM: Filter and photcal for one flux and its error.
+        PhotDM: Filter and photcal for one flux.
     """
     photometry_filter = PhotometryFilter(
         filter_id=band.filter_identifier,
