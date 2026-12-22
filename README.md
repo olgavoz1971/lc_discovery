@@ -422,6 +422,7 @@ sections stay empty until that provider is reviewed.
 - [ASAS-SN](docs/providers/asassn.md) (`asassn`)
 - [BGDS DR2](docs/providers/bgds_dr2.md) (`bgds_dr2`)
 - [FRAM](docs/providers/fram.md) (`fram`)
+- [Gaia DR2 (GAVO)](docs/providers/gaia_dr2_gavo.md) (`gaia_dr2_gavo`)
 - [Gaia DR3 AIP](docs/providers/gaia_dr3_aip.md) (`gaia_dr3_aip`, hidden)
 - [Gaia DR3 ARI](docs/providers/gaia_dr3_ari.md) (`gaia_dr3_ari`, hidden)
 - [Gaia DR3 VEB](docs/providers/gaia_dr3_veb.md) (`gaia_dr3_veb`)

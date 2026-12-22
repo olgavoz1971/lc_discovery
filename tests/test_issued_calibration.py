@@ -29,6 +29,7 @@ import test_asassn_v3_lightcurve
 import test_fram_votable
 import test_hipparcos_votable
 import test_lc_providers_bgds_dr2
+import test_lc_providers_gaia_dr2_gavo
 import test_lc_providers_aavso_aid
 import test_lc_providers_gaia_dr4_esac
 import test_lc_providers_kepler_k2
@@ -188,6 +189,10 @@ def _bgds_dr2(_request) -> dict[str, bytes]:
     return {"i": test_lc_providers_bgds_dr2.enriched()}
 
 
+def _gaia_dr2_gavo(_request) -> dict[str, bytes]:
+    return {"G": test_lc_providers_gaia_dr2_gavo.enriched()}
+
+
 def _personal_ts(_request) -> dict[str, bytes]:
     from lc_discovery.providers.personal_ts.fetch_metadata import enrich_votable
 
@@ -263,6 +268,7 @@ CASES = {
     "asassn": _asassn,
     "bgds_dr2": _bgds_dr2,
     "fram": _fram,
+    "gaia_dr2_gavo": _gaia_dr2_gavo,
     "gaia_dr3_aip": _gaia_dr3_aip,
     "gaia_dr3_ari": _gaia_dr3_ari,
     "gaia_dr3_veb": _gaia_dr3_veb,

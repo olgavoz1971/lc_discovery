@@ -10,6 +10,7 @@ from lc_discovery.providers.asas3 import Asas3Provider
 from lc_discovery.providers.asassn import AsassnProvider
 from lc_discovery.providers.bgds_dr2 import BgdsDr2Provider
 from lc_discovery.providers.fram import FramProvider
+from lc_discovery.providers.gaia_dr2_gavo import GaiaDr2GavoProvider
 from lc_discovery.providers.gaia_dr3_ari import GaiaDr3AriProvider
 from lc_discovery.providers.gaia_dr3_aip import GaiaDr3AipProvider
 from lc_discovery.providers.gaia_dr3_veb import GaiaDr3VebProvider
@@ -34,6 +35,7 @@ PROVIDERS: dict[str, MissionLightcurveProvider] = {
     AsassnProvider.mission_id: AsassnProvider(),
     BgdsDr2Provider.mission_id: BgdsDr2Provider(),
     FramProvider.mission_id: FramProvider(),
+    GaiaDr2GavoProvider.mission_id: GaiaDr2GavoProvider(),
     GaiaDr3AriProvider.mission_id: GaiaDr3AriProvider(),
     GaiaDr3AipProvider.mission_id: GaiaDr3AipProvider(),
     GaiaDr3VebProvider.mission_id: GaiaDr3VebProvider(),
