@@ -181,9 +181,15 @@ as the magnitude of `flux2` minus that of `flux` (camera and year only with at l
 One zero point for `flux2` cannot describe this, and the archive gives none for each camera. So
 `flux2` keeps the value of the paper, in its own photcal group, whose description says all this.
 
-A separate group is also needed for the errors: an error column belongs to the value column of the
-same photcal group. `flux` with `flux_err`, `flux2` with `flux2_err` and `mag` with `mag_err` are
-three groups.
+There are three photcal groups, one for each value: `flux`, `flux2` and `mag`. A photcal group lists
+values only (Proposal 3.3), so the errors are in none.
+
+### The measure groups
+
+There are two (Proposal 3.2). The first is one value given as a flux and as a magnitude, because
+`mag` is calculated from `flux`: `flux` with `flux_err` and `mag` with `mag_err`. The second is
+`flux2` with `flux2_err`. Both have the time `hjd`, `flag` as the quality flag (`meta.code.qual`) and
+`camera` as an ancillary member. `exposure_id`, `ccdx` and `ccdy` are not members.
 
 ## 6. Coverage
 

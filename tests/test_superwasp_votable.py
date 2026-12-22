@@ -63,29 +63,38 @@ def test_calibration_with_and_without_filter(faint):
     filtered = VOLightCurve(io.BytesIO(fetch("filtered")))
     unfiltered = VOLightCurve(io.BytesIO(fetch("unfiltered")))
     for lightcurve in (filtered, unfiltered):
-        for name in ("flux", "flux_err", "flux2", "flux2_err"):
-            photcal = lightcurve.photdms[name].photcal
+        assert set(lightcurve.calibrations) == {"flux", "mag", "flux2"}
+        for name in ("flux", "flux2"):
+            [photdm] = lightcurve.calibrations[name]
+            photcal = photdm.photcal
             assert (photcal.zp_flux.value, photcal.zp_mag.value) == (1.0, 15.0)
             assert photcal.mag_sys == "Vega"
         assert (lightcurve.timesys.refposition, lightcurve.timesys.timescale) == ("HELIOCENTER", "UTC")
-    assert filtered.photdms["mag"].filter.filter_id == "WASP/SuperWASP.SW"
-    assert filtered.photdms["mag"].photcal.zp_flux.value == pytest.approx(3544.07, abs=0.01)
-    assert str(filtered.photdms["mag"].photcal.zp_flux.unit) == "Jy"
+    [mag] = filtered.calibrations["mag"]
+    assert mag.filter.filter_id == "WASP/SuperWASP.SW"
+    assert mag.photcal.zp_flux.value == pytest.approx(3544.07, abs=0.01)
+    assert str(mag.photcal.zp_flux.unit) == "Jy"
     assert b"WASP/SuperWASP.SW" not in fetch("unfiltered")
     assert b'unit="Jy"' not in fetch("unfiltered")
 
 
-def test_each_value_column_shares_its_group_with_its_own_error_only(faint):
-    """The host finds the error of a column by the common photcal group."""
+def test_each_value_column_has_its_photcal_group_and_measure_group(faint):
+    """Photcal groups list one value each; flux and mag are one measurement, flux2 another."""
     for series in ("filtered", "unfiltered"):
         resource = parse(io.BytesIO(fetch(series))).resources[0]
-        groups = {frozenset(entry.ref for entry in group.entries if hasattr(entry, "ref") and not hasattr(entry, "value")): group for group in resource.groups}
-        assert set(groups) == {
-            frozenset({"flux", "flux_err"}), frozenset({"flux2", "flux2_err"}), frozenset({"mag", "mag_err"}),
+        refs = lambda group: frozenset(  # noqa: E731
+            entry.ref for entry in group.entries if hasattr(entry, "ref") and not hasattr(entry, "value"))
+        groups = {refs(group): group for group in resource.groups if group.name == "PHOTCAL"}
+        assert set(groups) == {frozenset({"flux"}), frozenset({"flux2"}), frozenset({"mag"})}
+        measures = {refs(group) for group in resource.groups if group.name == "measure"}
+        shared = {"hjd", "flag", "camera"}
+        assert measures == {
+            frozenset(shared | {"flux", "flux_err", "mag", "mag_err"}),
+            frozenset(shared | {"flux2", "flux2_err"}),
         }
         texts = [" ".join(str(group.description).split()) for group in groups.values()]
         assert len(set(texts)) == 3
-        flux2 = next(text for text in texts if "flux2_err" in text)
+        flux2 = next(text for text in texts if "(flux2)" in text)
         assert "In both the flux cases the units are given as micro Vegas" in flux2
         assert "-0.24 and +0.32 mag" in flux2
 

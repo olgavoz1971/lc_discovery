@@ -13,7 +13,7 @@ import logging
 import numpy as np
 from astropy import units as u
 from astropy.table import Column, MaskedColumn, Table
-from volightcurve import PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
+from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter, write_vo_lightcurve
 
 from lc_discovery.providers.superwasp_dr1 import config
 
@@ -24,14 +24,14 @@ _SECONDS_PER_DAY = 86400.0
 _PAPER = "Butters et al. 2010 (arXiv:1009.5306), Sect. 4.1"
 _FORMULA = f"{_PAPER}, Eq. 2: magnitude = 15 - 2.5 log10(flux in micro Vega)."
 _FLUX_CALIBRATION = (
-    "Calibration of the corrected flux (flux, flux_err). "
+    "Calibration of the corrected flux (flux). "
     f"{_FORMULA} A micro Vega is a ratio, so it has no unit. The TAMUZ correction gives "
     '"a more consistent measurement between different cameras and years" (same section); it '
     "was not made where flag is 0."
 )
 # Measured on 2026-12-16; the numbers by star are in docs/providers/superwasp_dr1.md, section 5.
 _FLUX2_CALIBRATION = (
-    "Calibration of the flux before the TAMUZ correction (flux2, flux2_err). "
+    "Calibration of the flux before the TAMUZ correction (flux2). "
     f"{_FORMULA} By definition it is the same as for the corrected flux: \"In both the flux "
     'cases the units are given as micro Vegas" (same section). In practice each camera and year '
     "has its own offset. lc_discovery compared the magnitudes of flux2 and flux in five stars: "
@@ -70,8 +70,8 @@ _SERIES_TEXT = {
 def _calibrations(series: config.WaspSeries) -> tuple[PhotDM, PhotDM, PhotDM]:
     """Builds the calibrations of ``flux``, ``flux2`` and ``mag``.
 
-    A value column and its error column are recognised as a pair by their common photcal
-    group, so ``flux`` and ``flux2`` need two groups although the numbers are equal.
+    A photcal group lists values only; ``flux`` and ``flux2`` get one group each, with
+    their own descriptions, although the numbers are equal.
 
     Args:
         series (config.WaspSeries): Series.
@@ -110,19 +110,34 @@ def _calibrations(series: config.WaspSeries) -> tuple[PhotDM, PhotDM, PhotDM]:
             zp_mag_unit="mag",
             mag_sys=config.MAG_SYS,
             description=(
-                "Calibration of mag and mag_err, calculated from flux. Zero point of the filter from the SVO Filter Profile Service "
+                "Calibration of mag, calculated from flux. Zero point of the filter from the SVO Filter Profile Service "
                 "(WASP/SuperWASP.SW). Added by lc_discovery; the archive does not give it."
             ),
         )
     else:
-        mag = micro_vega(f"Calibration of mag and mag_err, calculated from flux. {_FORMULA}")
+        mag = micro_vega(f"Calibration of mag, calculated from flux. {_FORMULA}")
     flux, flux2 = micro_vega(_FLUX_CALIBRATION), micro_vega(_FLUX2_CALIBRATION)
     return tuple(
         PhotDM(photcal=photcal, photometry_filter=phot_filter) for photcal in (flux, flux2, mag)
     )
 
 
-def build_table(rows: Table, series: config.WaspSeries) -> tuple[Table, dict[str, PhotDM]]:
+_SHARED = {"hjd": "time.epoch", "flag": "meta.code.qual", "camera": "meta.id;instr"}
+_MEASUREMENTS = (
+    Measurement(
+        {**_SHARED, "flux": "phot.flux", "flux_err": "stat.error;phot.flux",
+         "mag": "phot.mag", "mag_err": "stat.error;phot.mag"},
+        description="One value, given as flux and as mag (calculated from flux by lc_discovery). "
+                    "camera is ancillary.",
+    ),
+    Measurement(
+        {**_SHARED, "flux2": "phot.flux", "flux2_err": "stat.error;phot.flux"},
+        description="The flux before the TAMUZ correction. camera is ancillary.",
+    ),
+)
+
+
+def build_table(rows: Table, series: config.WaspSeries) -> tuple[Table, dict, tuple]:
     """Builds the issued table with UCDs and descriptions.
 
     Args:
@@ -130,7 +145,8 @@ def build_table(rows: Table, series: config.WaspSeries) -> tuple[Table, dict[str
         series (config.WaspSeries): Series of these rows.
 
     Returns:
-        tuple: The table, and the calibration of each photometry column.
+        tuple: The table, the calibrations of each value column, and the two measure
+            groups (``flux`` with ``mag``; ``flux2``), both with ``flag`` and ``camera``.
     """
     flux_calibration, flux2_calibration, mag_calibration = _calibrations(series)
     zero_point = flux_calibration.photcal.zero_point
@@ -184,15 +200,8 @@ def build_table(rows: Table, series: config.WaspSeries) -> tuple[Table, dict[str
         "one more digit")
     add("ccdx", rows["CCDX"], "pos.cartesian.x;instr.det", "X position on the CCD in 1/16 pixel")
     add("ccdy", rows["CCDY"], "pos.cartesian.y;instr.det", "Y position on the CCD in 1/16 pixel")
-    photdms = {
-        "flux": flux_calibration,
-        "flux_err": flux_calibration,
-        "mag": mag_calibration,
-        "mag_err": mag_calibration,
-        "flux2": flux2_calibration,
-        "flux2_err": flux2_calibration,
-    }
-    return table, photdms
+    calibrations = {"flux": [flux_calibration], "mag": [mag_calibration], "flux2": [flux2_calibration]}
+    return table, calibrations, _MEASUREMENTS
 
 
 def issue_votable(rows: Table, *, name: str, series: config.WaspSeries) -> bytes:
@@ -206,7 +215,7 @@ def issue_votable(rows: Table, *, name: str, series: config.WaspSeries) -> bytes
     Returns:
         bytes: VOTable document.
     """
-    table, photdms = build_table(rows, series)
+    table, calibrations, measurements = build_table(rows, series)
     position = (
         ("ra", rows.meta["ra_deg"], "pos.eq.ra;meta.main", "Right ascension given by the archive."),
         ("dec", rows.meta["dec_deg"], "pos.eq.dec;meta.main", "Declination given by the archive."),
@@ -220,7 +229,8 @@ def issue_votable(rows: Table, *, name: str, series: config.WaspSeries) -> bytes
         timescale=config.WASP_TIMESCALE,
         timeorigin=0.0,
         binary=False,
-        photdms=photdms,
+        calibrations=calibrations,
+        measurements=list(measurements),
         infos=[
             {"name": "data_warnings", "value": DATA_WARNINGS},
             {"name": "citation", "value": "2010A&A...520L..10B", "content": "Butters et al. 2010"},
