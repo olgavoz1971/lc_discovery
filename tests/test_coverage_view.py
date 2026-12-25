@@ -47,6 +47,12 @@ def test_registered_mission_writes_a_page(tmp_path):
     assert "kepler_k2" in path.read_text(encoding="utf-8")
 
 
+def test_forced_photometry_service_writes_a_page(tmp_path):
+    """A forced photometry service is drawn by its service id."""
+    path = coverage_view.write_mission_coverage_page("atlas", tmp_path / "atlas.html")
+    assert "ATLAS forced photometry (atlas)" in path.read_text(encoding="utf-8")
+
+
 def test_missing_mocpy_gives_an_install_hint(monkeypatch):
     """Without mocpy the error names the extra to install."""
     import builtins

@@ -415,10 +415,12 @@ python -m lc_discovery.coverage_view gaia_dr2_gavo --out-dir maps
 
 This writes `maps/gaia_dr2_gavo.html`; open it in a browser. More
 than one mission can be given, and `--all` writes a page for every
-mission:
+mission and every forced photometry service. A forced photometry service
+is given by its service id (`atlas`, `ztf`):
 
 ```bash
 python -m lc_discovery.coverage_view kepler_k2 tess --out-dir maps
+python -m lc_discovery.coverage_view atlas ztf --out-dir maps
 python -m lc_discovery.coverage_view --all --out-dir maps
 ```
 

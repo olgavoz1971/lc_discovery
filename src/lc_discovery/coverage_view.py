@@ -1,5 +1,8 @@
 """Shows the spatial coverage of a mission in Aladin Lite (optional, semi-internal).
 
+The forced photometry services (``atlas``, ``ztf``) are drawn the same way, by their
+service id.
+
 ``MissionCoverage.spatial`` is an IVOA MOC string (ICRS). This module turns it
 into one self-contained HTML page that draws the MOC over a HiPS sky survey with
 Aladin Lite (CDS), the viewer the MOC standard was designed for.
@@ -23,6 +26,8 @@ import json
 import logging
 from pathlib import Path
 
+from lc_discovery.coverage import MissionCoverage
+from lc_discovery.forced_photometry import list_services
 from lc_discovery.registry import list_missions
 
 logger = logging.getLogger(__name__)
@@ -140,11 +145,28 @@ def coverage_page_html(spatial: str, *, title: str, survey: str = DEFAULT_SURVEY
     )
 
 
+def _drawable() -> dict[str, tuple[str, MissionCoverage]]:
+    """Returns the missions, then the forced photometry services, by id.
+
+    Returns:
+        dict[str, tuple[str, MissionCoverage]]: Display name and coverage of each id.
+
+    Raises:
+        ValueError: When a service has the id of a mission.
+    """
+    items = {item.mission_id: (item.display_name, item.coverage) for item in list_missions()}
+    for service in list_services():
+        if service.service_id in items:
+            raise ValueError(f"Forced photometry service '{service.service_id}' has the id of a mission.")
+        items[service.service_id] = (service.display_name, service.coverage)
+    return items
+
+
 def mission_coverage_page_html(mission_id: str, *, survey: str = DEFAULT_SURVEY) -> str:
-    """Builds the Aladin Lite page for one registered mission.
+    """Builds the Aladin Lite page for one registered mission or forced photometry service.
 
     Args:
-        mission_id (str): Registered mission slug.
+        mission_id (str): Registered mission slug or forced photometry service id.
         survey (str): Aladin Lite HiPS survey identifier for the background.
 
     Returns:
@@ -154,27 +176,29 @@ def mission_coverage_page_html(mission_id: str, *, survey: str = DEFAULT_SURVEY)
         ValueError: When the mission is unknown or its spatial coverage is None.
         ImportError: When ``mocpy`` is not installed.
     """
-    missions = {item.mission_id: item for item in list_missions()}
-    mission = missions.get(mission_id)
-    if mission is None:
-        known = ", ".join(sorted(missions)) or "(none)"
-        raise ValueError(f"Unknown mission '{mission_id}'. Registered missions: {known}.")
-    spatial = mission.coverage.spatial
+    items = _drawable()
+    if mission_id not in items:
+        known = ", ".join(sorted(items)) or "(none)"
+        raise ValueError(
+            f"Unknown mission '{mission_id}'. Registered missions and forced photometry services: {known}."
+        )
+    display_name, coverage = items[mission_id]
+    spatial = coverage.spatial
     if spatial is None:
         raise ValueError(
             f"Mission '{mission_id}' has no spatial coverage declared (coverage.spatial is None)."
         )
-    title = f"{mission.display_name} ({mission.mission_id})"
+    title = f"{display_name} ({mission_id})"
     return coverage_page_html(spatial, title=title, survey=survey)
 
 
 def write_mission_coverage_page(
     mission_id: str, path: Path, *, survey: str = DEFAULT_SURVEY
 ) -> Path:
-    """Writes the Aladin Lite page for one registered mission to a file.
+    """Writes the Aladin Lite page for one registered mission or forced photometry service.
 
     Args:
-        mission_id (str): Registered mission slug.
+        mission_id (str): Registered mission slug or forced photometry service id.
         path (Path): Output HTML path.
         survey (str): Aladin Lite HiPS survey identifier for the background.
 
@@ -198,16 +222,17 @@ def _missions_to_draw(requested: list[str], *, all_missions: bool) -> list[str]:
 
     Args:
         requested (list[str]): Mission slugs from the command line.
-        all_missions (bool): When True, every registered mission is listed.
+        all_missions (bool): When True, every registered mission and every forced
+            photometry service is listed.
 
     Returns:
-        list[str]: Mission ids, in registry order when ``all_missions`` is True.
+        list[str]: Ids, in registry order (missions, then services) when ``all_missions`` is True.
 
     Raises:
         ValueError: When neither a mission nor ``--all`` is given.
     """
     if all_missions:
-        return [item.mission_id for item in list_missions()]
+        return list(_drawable())
     if not requested:
         raise ValueError("Give one or more mission ids, or --all.")
     return requested
@@ -226,13 +251,16 @@ def main(argv: list[str] | None = None) -> int:
         ValueError: When a requested mission has no spatial coverage.
     """
     parser = argparse.ArgumentParser(
-        description="Write Aladin Lite pages showing the spatial coverage (MOC) of missions."
+        description="Write Aladin Lite pages showing the spatial coverage (MOC) of missions "
+        "and forced photometry services."
     )
-    parser.add_argument("mission_id", nargs="*", help="Registered mission slug.")
+    parser.add_argument(
+        "mission_id", nargs="*", help="Registered mission slug or forced photometry service id."
+    )
     parser.add_argument(
         "--all",
         action="store_true",
-        help="Draw every registered mission that declares a spatial MOC.",
+        help="Draw every registered mission and forced photometry service that declares a spatial MOC.",
     )
     parser.add_argument(
         "--out-dir",
