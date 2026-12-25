@@ -28,6 +28,15 @@ password comes by e-mail, and the IRSA login does not work. The e-mail address i
 `ZTF_FP_EMAIL` and `ZTF_FP_PASSWORD`, or give `credentials={"email": ..., "password": ...}`
 ([Login](../forced_photometry.md#login)).
 
+**Coverage** (`coverage` in `list_services()`):
+
+| Part | Value | Source |
+| --- | --- | --- |
+| Sky | declination -30° to 90°, as ZTF DR24 | To confirm: the guide gives no declination limit |
+| Time | MJD 58194 (2018-03-17) onward, ongoing | Survey start JD 2458194.5 (guide, section 3.1) |
+| Spectrum | 3798 to 8400 Å, as ZTF DR24 | Stand-ins SDSS g, r, i of the UPJS filter table |
+| Waveband | Optical | |
+
 **What is sent** (guide, Appendix A): one position and one time range, with ZTF's shared account `ztffps` (printed in
 the guide, section 3.1) and the user's e-mail and password.
 

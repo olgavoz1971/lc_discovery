@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import pytest
 
 from lc_discovery import forced_photometry as fp
+from lc_discovery.coverage import MissionCoverage
 from lc_discovery.errors import CredentialsMissingError, ResultNotReadyError
 from lc_discovery.forced_photometry.base import ForcedPhotometryService
 from lc_discovery.forced_photometry.registry import SERVICES
@@ -37,6 +38,7 @@ class _Service(ForcedPhotometryService):
         fp.CredentialField("email", "E-mail", False, "DUMMY_MAIL"),
     )
     credentials_description = "Get it from the dummy page."
+    coverage = MissionCoverage(spatial=None, temporal=None, spectral=None, waveband=None)
 
     def __init__(self):
         self.state = fp.TaskState.FINISHED
@@ -232,4 +234,8 @@ def test_list_services_tells_about_the_account(service):
     assert [field.name for field in described.credential_fields] == ["token", "email"]
     service.credentials_description = ""
     with pytest.raises(ValueError, match="credentials_description"):
+        fp.list_services()
+    service.credentials_description = "Get it from the dummy page."
+    service.coverage = None
+    with pytest.raises(ValueError, match="coverage"):
         fp.list_services()

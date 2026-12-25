@@ -31,7 +31,7 @@ for curve in fp.result(ticket).light_curves:
 
 | Call | What it does |
 | --- | --- |
-| `list_services()` | The services, their options, and whether you need an account. |
+| `list_services()` | The services, their options, whether you need an account, and their `coverage` (sky, time and spectrum, as for the missions; a part is `None` when unknown). |
 | `submit(service_id, position, *, time_start_mjd=None, time_end_mjd=None, credentials=None, **options)` | Sends one request for all filters and returns a ticket. Without time limits it asks for the whole history. |
 | `status(ticket)` | Asks once for the state: `waiting`, `running`, `finished`, `failed`, or `unknown` (the service does not know the task). It does not wait. |
 | `result(ticket)` | One calibrated VOTable per filter that has points, and `notes`, for example which filter has none. Raises `ResultNotReadyError` when it is too early. |
@@ -137,6 +137,8 @@ The issued VOTables follow [schema.md](schema.md), like those of the missions.
 
 - `task_status`, `task_result` and `delete_task` get the whole ticket. A service that gives no task
   number returns `None` from `submit_request`, and its plugin finds the task by the request and its time.
+- Set `coverage` (a `MissionCoverage`, see [adding_a_lightcurve_provider.md](adding_a_lightcurve_provider.md), section
+  2.3), with the source of every value in a comment. A value without a source is `None`.
 - Declare the parts of the login in `credential_fields`. Every method gets the login as an argument. Never keep it in
   the plugin object: one object serves all callers.
 - When credentials are part of an address, keep that address out of messages and logs.

@@ -15,6 +15,15 @@ back to 2015.
 
 All numbers on this page were measured on 2026-12-17, unless another source is named.
 
+**Coverage** (`coverage` in `list_services()`):
+
+| Part | Value | Source |
+| --- | --- | --- |
+| Sky | whole sky (`0/0-11`) | "we are robotically surveying the whole sky" (server home page, read 2026-12-25) |
+| Time | MJD 57174 (2015-06-01) onward, ongoing | "ATLAS achieved first light in June 2015" (Tonry et al. 2018, PASP 130, 064505, §1), rounded outward to the first of the month. The first calibrated exposures are from Sep 2015 (same paper, Fig. 7). The server pages give no start of the archive, only "the full history of ATLAS survey" (home page) |
+| Spectrum | 4157.33 to 8249.18 Å | SVO `Misc/Atlas.cyan` WavelengthMin and `Misc/Atlas.orange` WavelengthMax (read 2026-12-25); H-alpha has no profile |
+| Waveband | Optical | |
+
 ## 1. Account
 
 You need your own account: register at the server (one account per person), copy the token from

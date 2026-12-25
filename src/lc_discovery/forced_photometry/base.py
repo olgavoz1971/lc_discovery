@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 
+from lc_discovery.coverage import MissionCoverage, validate_coverage
 from lc_discovery.errors import CredentialsMissingError
 
 _TASK_ID = re.compile(r"[A-Za-z0-9_-]+")
@@ -260,6 +261,8 @@ class ServiceDescriptor:
         requires_credentials (bool): True when the caller needs an account.
         credential_fields (tuple[CredentialField, ...]): Parts of the login.
         credentials_description (str): How the caller gets an account.
+        coverage (MissionCoverage): Where, when and in which band the service has
+            images, in the form of the missions; a field is None when unknown.
     """
 
     service_id: str
@@ -271,6 +274,7 @@ class ServiceDescriptor:
     requires_credentials: bool
     credential_fields: tuple[CredentialField, ...]
     credentials_description: str
+    coverage: MissionCoverage
 
 
 class ForcedPhotometryService(ABC):
@@ -293,6 +297,7 @@ class ForcedPhotometryService(ABC):
     requires_credentials: bool
     credential_fields: tuple[CredentialField, ...] = ()  # the parts of the login
     credentials_description: str = ""  # how the caller gets them
+    coverage: MissionCoverage  # required; a field is None when unknown
 
     @abstractmethod
     def submit_request(self, request: ForcedRequest, login: dict[str, str]) -> str | None:
@@ -429,7 +434,8 @@ class ForcedPhotometryService(ABC):
 
         Raises:
             ValueError: When a service that needs an account does not say
-                what the login consists of and how to get it.
+                what the login consists of and how to get it, or when the
+                coverage is missing or not valid.
         """
         if self.requires_credentials and not (
             self.credential_fields and self.credentials_description
@@ -438,6 +444,9 @@ class ForcedPhotometryService(ABC):
                 f"Service '{self.service_id}': 'credential_fields' and "
                 "'credentials_description' are required when 'requires_credentials' is True."
             )
+        if not hasattr(self, "coverage"):
+            raise ValueError(f"Service '{self.service_id}': 'coverage' is required.")
+        validate_coverage(self.service_id, self.coverage)
         return ServiceDescriptor(
             service_id=self.service_id,
             display_name=self.display_name,
@@ -448,4 +457,5 @@ class ForcedPhotometryService(ABC):
             requires_credentials=self.requires_credentials,
             credential_fields=self.credential_fields,
             credentials_description=self.credentials_description,
+            coverage=self.coverage,
         )

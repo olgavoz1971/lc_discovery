@@ -47,6 +47,10 @@ FILTERS = {
     "o": AtlasFilter("orange", "Misc/Atlas.orange", 6629.8207075155e-10),
     "H": AtlasFilter("H-alpha"),
 }
+# Union of WavelengthMin of Misc/Atlas.cyan (4157.3333333333 angstrom) and WavelengthMax of
+# Misc/Atlas.orange (8249.1777777778 angstrom), same SVO pages, read 2026-12-25; in joules with
+# astropy.units.spectral. The filter H has no profile and is left out.
+SPECTRAL_J = ((2.408053154703675e-19, 4.778173165047171e-19),)
 MAIN_FILTERS = ("c", "o")  # the result says so when one of these has no points
 
 # m = -2.5 log10(uJy) + 23.9 (RESULT_PAGE): magnitude 0 is 3631 Jy.

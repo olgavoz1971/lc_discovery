@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from lc_discovery.coverage import ALL_SKY_MOC, ONGOING_MJD_END, WAVEBAND_OPTICAL, MissionCoverage
 from lc_discovery.errors import CredentialsRejectedError, ProviderResponseFormatError
 from lc_discovery.forced_photometry.atlas import client, config
 from lc_discovery.forced_photometry.atlas.table import parse_result
@@ -45,6 +46,16 @@ class AtlasService(ForcedPhotometryService):
     supports_delete = True
     requires_credentials = True
     credential_fields = (CredentialField("token", "ATLAS token", secret=True, env="ATLAS_TOKEN"),)
+    # Space: "we are robotically surveying the whole sky" (home page, BASE_URL, read 2026-12-25).
+    # Time: "ATLAS achieved first light in June 2015" (Tonry et al. 2018, PASP 130, 064505, section 1;
+    # arXiv:1802.00879v2); rounded outward to 2015-06-01, MJD 57174; ongoing. The server pages give no
+    # start of the archive ("the full history of ATLAS survey").
+    coverage = MissionCoverage(
+        spatial=ALL_SKY_MOC,
+        temporal=((57174.0, ONGOING_MJD_END),),
+        spectral=config.SPECTRAL_J,
+        waveband=WAVEBAND_OPTICAL,
+    )
     credentials_description = (
         f"Register at {config.BASE_URL}/ (one account per person) and copy your token from "
         f"{config.BASE_URL}/apitoken/."

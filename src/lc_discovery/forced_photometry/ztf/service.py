@@ -10,6 +10,7 @@ import numpy as np
 from astropy.coordinates import angular_separation
 from astropy.time import Time
 
+from lc_discovery.coverage import ONGOING_MJD_END, WAVEBAND_OPTICAL, MissionCoverage
 from lc_discovery.errors import ProviderResponseFormatError
 from lc_discovery.forced_photometry.base import (
     CredentialField,
@@ -21,6 +22,8 @@ from lc_discovery.forced_photometry.base import (
     Ticket,
 )
 from lc_discovery.forced_photometry.ztf import client, config
+from lc_discovery.shared import filter_spectral_coverage
+from lc_discovery.shared.sky_zones import DEC_ABOVE_MINUS_30_MOC
 from lc_discovery.forced_photometry.ztf.table import parse_result
 from lc_discovery.forced_photometry.ztf.votable import issue_votable
 
@@ -95,6 +98,15 @@ class ZtfForcedService(ForcedPhotometryService):
         CredentialField("email", "E-mail of your ZTF forced photometry account", secret=False, env="ZTF_FP_EMAIL"),
         CredentialField("password", "Password of your ZTF forced photometry account", secret=True,
                         env="ZTF_FP_PASSWORD"),
+    )
+    # Space: as ZTF DR24 (to confirm; the guide gives no declination limit).
+    # Time: from the survey start JD 2458194.5 = MJD 58194, 2018-03-17 (guide, section 3.1), ongoing.
+    # Spectrum: as ZTF DR24 (stand-ins SDSS g, r, i).
+    coverage = MissionCoverage(
+        spatial=DEC_ABOVE_MINUS_30_MOC,
+        temporal=((config.SURVEY_START_JD - config.MJD_ORIGIN, ONGOING_MJD_END),),
+        spectral=filter_spectral_coverage.ZTF_SPECTRAL,
+        waveband=WAVEBAND_OPTICAL,
     )
     credentials_description = (
         "Ask for an account by e-mail to ztf@ipac.caltech.edu; ZTF sends a password for your e-mail address "
