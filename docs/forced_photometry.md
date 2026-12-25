@@ -8,6 +8,7 @@ list. Services are not missions: `list_missions` does not show them.
 | Service | `service_id` | Account |
 | --- | --- | --- |
 | [ATLAS](providers/atlas.md) | `atlas` | yes |
+| [ZTF](providers/ztf_forced_photometry.md) | `ztf` | yes |
 
 ## Calls
 
@@ -40,7 +41,8 @@ for curve in fp.result(ticket).light_curves:
 
 - **Nothing is stored here.** Keep the ticket. It is a text with the task
   number and your request, so the issued files can say what was asked for.
-- **The position is sent exactly as given.** The proper motion in right
+- **The position is sent exactly as given**, except by ZTF, which applies no proper motion: there it is moved to the
+  middle of the requested time ([ztf_forced_photometry.md](providers/ztf_forced_photometry.md)). The proper motion in right
   ascension includes the cos(Dec) factor, as in Gaia. A proper motion needs the
   epoch of the position.
 - **Required options have no default.** `submit` stops and lists the choices.

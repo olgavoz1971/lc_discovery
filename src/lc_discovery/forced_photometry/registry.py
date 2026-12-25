@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from lc_discovery.forced_photometry.atlas import AtlasService
 from lc_discovery.forced_photometry.base import ForcedPhotometryService
+from lc_discovery.forced_photometry.ztf import ZtfForcedService
 
 SERVICES: dict[str, ForcedPhotometryService] = {
     AtlasService.service_id: AtlasService(),
+    ZtfForcedService.service_id: ZtfForcedService(),
 }
 
 
