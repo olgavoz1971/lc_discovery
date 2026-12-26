@@ -6,6 +6,8 @@ search cone, and no archive is asked. "inside" means the mission may have data
 there, not that it has the star. "outside" is certain only as far as the declared
 coverage is right.
 
+``moc_to_json`` gives the same coverage as JSON for a sky map.
+
 Needs ``mocpy`` (extra ``coverage``): pip install lc_discovery[coverage]
 """
 
@@ -37,9 +39,8 @@ class CoverageVerdict:
     reason: str
 
 
-@lru_cache(maxsize=64)
-def _moc(spatial: str):
-    """Parses an ASCII MOC once.
+def _moc_class():
+    """Returns ``mocpy.MOC``.
 
     Raises:
         ImportError: When ``mocpy`` is not installed.
@@ -48,9 +49,38 @@ def _moc(spatial: str):
         from mocpy import MOC
     except ImportError as exc:
         raise ImportError(
-            "The coverage check needs mocpy: pip install lc_discovery[coverage]"
+            "The coverage check and the coverage maps need mocpy: pip install lc_discovery[coverage]"
         ) from exc
-    return MOC.from_string(spatial)
+    return MOC
+
+
+@lru_cache(maxsize=64)
+def _moc(spatial: str):
+    """Parses an ASCII MOC once.
+
+    Raises:
+        ImportError: When ``mocpy`` is not installed.
+    """
+    return _moc_class().from_string(spatial)
+
+
+def moc_to_json(spatial: str) -> dict:
+    """Converts a declared spatial coverage to the JSON form of IVOA MOC 2.0, for a sky map.
+
+    Aladin Lite reads this form (``A.MOCFromJSON``).
+
+    Args:
+        spatial (str): IVOA MOC in the ASCII serialisation, ICRS
+            (``MissionCoverage.spatial``).
+
+    Returns:
+        dict: Order (as text) to a list of NESTED HEALPix cell numbers. A new dict
+        on every call.
+
+    Raises:
+        ImportError: When ``mocpy`` is not installed.
+    """
+    return _moc_class().from_string(spatial).serialize(format="json")
 
 
 def _position_in_moc(spatial: str, ra_deg: float, dec_deg: float) -> bool:

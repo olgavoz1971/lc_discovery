@@ -27,6 +27,7 @@ import logging
 from pathlib import Path
 
 from lc_discovery.coverage import MissionCoverage
+from lc_discovery.coverage_check import moc_to_json
 from lc_discovery.forced_photometry import list_services
 from lc_discovery.registry import list_missions
 
@@ -96,27 +97,6 @@ def _script_json(value: object) -> str:
     return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
-def _moc_to_json(spatial: str) -> dict:
-    """Converts an ASCII MOC to the JSON form Aladin Lite reads.
-
-    Args:
-        spatial (str): IVOA MOC in ASCII serialisation, ICRS.
-
-    Returns:
-        dict: Order (as text) to a list of HEALPix cell numbers.
-
-    Raises:
-        ImportError: When ``mocpy`` is not installed.
-    """
-    try:
-        from mocpy import MOC
-    except ImportError as exc:
-        raise ImportError(
-            "Showing a coverage map needs mocpy: pip install lc_discovery[coverage]"
-        ) from exc
-    return MOC.from_string(spatial).serialize(format="json")
-
-
 def coverage_page_html(spatial: str, *, title: str, survey: str = DEFAULT_SURVEY) -> str:
     """Builds an Aladin Lite page that draws one MOC over a sky survey.
 
@@ -138,7 +118,7 @@ def coverage_page_html(spatial: str, *, title: str, survey: str = DEFAULT_SURVEY
     return _PAGE.format(
         title=html.escape(title),
         aladin_url=ALADIN_LITE_URL,
-        moc_json=_script_json(_moc_to_json(text)),
+        moc_json=_script_json(moc_to_json(text)),
         survey=_script_json(survey),
         name=_script_json(title),
         colour=FOOTPRINT_COLOUR,
