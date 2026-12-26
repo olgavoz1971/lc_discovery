@@ -67,16 +67,25 @@ columns of ZTF, unchanged except that -99999 (no measurement) becomes an empty c
 | --- | --- |
 | `hjd` | Heliocentric JD (UTC) of the middle of the exposure: `jd` + `exptime`/2 + light travel time (Astropy, Palomar, the sent position), as `hjd` of ZTF DR24. The main time, `TIMESYS` HELIOCENTER |
 | `mag`, `mag_err` | Total magnitude of guide section 6.5 with the PSF-fit difference flux (section 5); empty where SNR_tot ≤ 3, without a measurement, or without a reference source within 1 arcsec |
+| `mag_limit` | Upper limit of guide 6.5, item 3: `zpdiff` − 2.5 log10(SNU · Fluxunc_tot), SNU = 5. Only where SNR_tot ≤ 3 in a measurement with a reference source, so a usable row has either `mag` or `mag_limit`. UCD `instr.sensitivity;phot.mag`, as `diffmaglim` |
+| `diff_flux`, `diff_flux_err` | `forcediffimflux` and its error in Jy: × 3631 Jy × 10^(−0.4 `zpdiff`), one zero point for all rows (guide 6.6, eq. 9 and 10) |
+| `diff_flux_ap`, `diff_flux_ap_err` | The same for `forcediffimfluxap` (aperture). That `zpdiff` applies to the aperture flux is not stated in the guide: not confirmed |
 | `quality_flag` | Ours: 1 `infobitssci` ≥ 33554432, 2 `scisigpix` > 25, 4 `sciinpseeing` > 4 (guide 6.1); 8 `procstatus` 56; 16 other non-zero `procstatus` (guide Table 1); 32 no `mag` |
 
 `jd` (start of the exposure, UTC) keeps its value and references its own `TIMESYS` (TOPOCENTER): ZTF does not say so,
 but it matches DR24 once corrected (section 8). `mag` has the PHOTCAL group of the ZTF DR24 light curves
 (`Palomar/ZTF.g`, `.r`, `.i`, AB, 3631 Jy), with the zero-colour caveat. `forcediffimflux` has none: its zero point
-changes from row to row (section 4).
+changes from row to row (section 4). `diff_flux` and `diff_flux_ap` are these fluxes on one zero point, so each has
+a PHOTCAL group with the same AB zero point; their magnitude is the difference magnitude of guide 6.4 (for a
+transient), which does not exist where the flux is negative.
 
 The measure group: `hjd` (`time.epoch;meta.main`), `jd` (`time.start`), `mag`, `mag_err`; flags `quality_flag`,
 `infobitssci`, `diffimgstatus`, `procstatus` (role `meta.code.qual`); ancillary `ccdid`, `zpdiff`, `clrcoeff`,
-`diffmaglim`, `sciinpseeing`, `scisigpix`, `scibckgnd`, `forcediffimchisq`. ZTF gives no UCDs; ours are in
+`diffmaglim`, `sciinpseeing`, `scisigpix`, `scibckgnd`, `forcediffimchisq`, and `mag_limit` (the limit is not a
+value: `stat.max` may not come first in a UCD, and `phot.mag` first would make it a second value). Two more measure
+groups hold `diff_flux` and `diff_flux_ap` with their errors, the same times and flags, and (aperture) `aperturecorr`:
+values that cannot be computed from `mag` by a calibration are different measurements (proposal 3.2). ZTF gives no
+UCDs; ours are in
 `src/lc_discovery/forced_photometry/ztf/votable.py`. Zero points get `phot.calib;phot.mag`, so that no reader takes
 them for magnitudes.
 
@@ -158,8 +167,9 @@ it is 26.325 (g) or 26.275 (r). These 30 rows are all in field 627 (CCD 10, quad
 row 36). Other rows of the same months have `zpdiff` = `zpmaginpsci`. The two values are probably the target zero
 points of the reference images, but neither the guide nor the paper says so. **Open question for ZTF.**
 
-**One PHOTCAL group cannot calibrate `forcediffimflux`**, because every row has its own zero point. How to issue the
-flux is not decided yet (2026-12-25).
+**One PHOTCAL group cannot calibrate `forcediffimflux`**, because every row has its own zero point. Decided
+2026-12-26: `forcediffimflux` stays as ZTF gives it (DN), and `diff_flux` gives it in Jy on one zero point, the
+rescaling of guide 6.6 (eq. 9 and 10) with the AB zero point of `mag`; the same for the aperture flux.
 
 ## 5. Flux and magnitude
 

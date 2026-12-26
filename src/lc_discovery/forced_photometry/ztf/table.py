@@ -112,36 +112,79 @@ def parse_result(text: str, url: str) -> ZfpsResult:
     return ZfpsResult(header, descriptions, table)
 
 
-def total_magnitude(rows: Table) -> tuple[np.ndarray, np.ndarray]:
-    """Computes the total magnitude of guide section 6.5 with the PSF-fit difference flux.
+def total_flux(rows: Table) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Computes the total flux of guide section 6.5, items 1 and 2, in DN with the zero point zpdiff.
 
     Args:
         rows (astropy.table.Table): Rows of ``parse_result``.
 
     Returns:
-        tuple[numpy.ndarray, numpy.ndarray]: ``mag`` and ``mag_err`` (1.0857 / SNR_tot). NaN
-        where SNR_tot <= 3 (the guide gives an upper limit there), where there is no
-        measurement, or where no reference-image source is within 1 arcsec.
+        tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]: ``Flux_tot``, ``Fluxunc_tot`` and
+        a mask, True where the flux can be used: a measurement with a reference-image source
+        within 1 arcsec.
     """
     zp = np.asarray(rows["zpdiff"], dtype=float)
     flux = np.asarray(rows["forcediffimflux"], dtype=float)
     flux_unc = np.asarray(rows["forcediffimfluxunc"], dtype=float)
     reference = 10 ** (0.4 * (zp - np.asarray(rows["nearestrefmag"], dtype=float)))
     reference_unc = np.asarray(rows["nearestrefmagunc"], dtype=float) * reference / 1.0857
-    total = flux + reference
     variance = flux_unc**2 - reference_unc**2
     # guide 6.5: "If ... the argument in the square-root is <= 0 ... we suggest adding the variances"
     variance = np.where(variance > 0, variance, flux_unc**2 + reference_unc**2)
+    usable = measured(rows) & (np.asarray(rows["dnearestrefsrc"], dtype=float) < config.REFERENCE_MAX_ARCSEC)
+    return flux + reference, np.sqrt(variance), usable
+
+
+def total_magnitude(rows: Table) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Computes the total magnitude of guide section 6.5 with the PSF-fit difference flux.
+
+    Args:
+        rows (astropy.table.Table): Rows of ``parse_result``.
+
+    Returns:
+        tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]: ``mag``, ``mag_err`` (1.0857 /
+        SNR_tot) and ``mag_limit`` (the SNU-sigma upper limit of guide 6.5, item 3). ``mag`` and
+        ``mag_err`` are NaN where SNR_tot <= 3, where there is no measurement, or where no
+        reference-image source is within 1 arcsec; ``mag_limit`` is given only where SNR_tot <= 3
+        in a measurement with a reference-image source, so exactly one of ``mag`` and
+        ``mag_limit`` is given in such a row.
+    """
+    zp = np.asarray(rows["zpdiff"], dtype=float)
+    total, total_unc, usable = total_flux(rows)
     with np.errstate(invalid="ignore", divide="ignore"):
-        snr = total / np.sqrt(variance)
-        usable = (
-            measured(rows)
-            & (np.asarray(rows["dnearestrefsrc"], dtype=float) < config.REFERENCE_MAX_ARCSEC)
-            & (snr > config.SNT)
-        )
-        mag = np.where(usable, zp - 2.5 * np.log10(np.where(usable, total, 1.0)), np.nan)
-        mag_err = np.where(usable, 1.0857 / snr, np.nan)
-    return mag, mag_err
+        snr = total / total_unc
+        detected = usable & (snr > config.SNT)
+        limited = usable & ~(snr > config.SNT)
+        mag = np.where(detected, zp - 2.5 * np.log10(np.where(detected, total, 1.0)), np.nan)
+        mag_err = np.where(detected, 1.0857 / snr, np.nan)
+        mag_limit = np.where(limited, zp - 2.5 * np.log10(np.where(limited, config.SNU * total_unc, 1.0)), np.nan)
+    return mag, mag_err, mag_limit
+
+
+def difference_flux_jy(rows: Table, flux_column: str, error_column: str,
+                       zp_flux_jy: float) -> tuple[np.ndarray, np.ndarray]:
+    """Puts a difference flux and its error on one zero point, in Jy (guide 6.6, eq. 9 and 10).
+
+    ``F = flux * zp_flux_jy * 10**(-0.4 * zpdiff)``: the guide's rescaling to the fiducial zero
+    point ZP = 2.5 log10(zp_flux_jy / 1 Jy), so that the AB zero point of ``mag`` (3631 Jy at
+    0 mag) calibrates every row.
+
+    Args:
+        rows (astropy.table.Table): Rows of ``parse_result``.
+        flux_column (str): ``forcediffimflux`` or ``forcediffimfluxap``, in DN.
+        error_column (str): Its error column, in DN.
+        zp_flux_jy (float): Flux of magnitude 0 of the band, in Jy.
+
+    Returns:
+        tuple[numpy.ndarray, numpy.ndarray]: Flux and error in Jy, NaN where ZFPS wrote
+        ``NO_VALUE``.
+    """
+    scale = zp_flux_jy * 10 ** (-0.4 * np.asarray(rows["zpdiff"], dtype=float))
+    out = []
+    for name in (flux_column, error_column):
+        values = np.asarray(rows[name], dtype=float)
+        out.append(np.where(values == config.NO_VALUE, np.nan, values * scale))
+    return out[0], out[1]
 
 
 def measured(rows: Table) -> np.ndarray:

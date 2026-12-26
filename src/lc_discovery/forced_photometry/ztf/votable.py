@@ -1,8 +1,9 @@
 """VOTable of one ZTF forced photometry light curve: one filter of one result file.
 
 All rows and all columns of ZTF are issued with their values. Changed: ``NO_VALUE`` becomes
-an empty cell, and some UCDs are ours (ZTF gives none). Added: ``hjd``, ``mag``, ``mag_err``
-and ``quality_flag``.
+an empty cell, and some UCDs are ours (ZTF gives none). Added: ``hjd``, ``mag``, ``mag_err``,
+``mag_limit``, ``diff_flux``, ``diff_flux_err``, ``diff_flux_ap``, ``diff_flux_ap_err`` and
+``quality_flag``.
 """
 
 from __future__ import annotations
@@ -21,7 +22,14 @@ from volightcurve import Measurement, PhotCal, PhotDM, PhotometryFilter, TimeSys
 from lc_discovery.errors import ProviderResponseFormatError
 from lc_discovery.forced_photometry.base import ForcedLightCurve, ForcedRequest
 from lc_discovery.forced_photometry.ztf import config
-from lc_discovery.forced_photometry.ztf.table import CHECKS, MEASURED, ZfpsResult, quality_flag, total_magnitude
+from lc_discovery.forced_photometry.ztf.table import (
+    CHECKS,
+    MEASURED,
+    ZfpsResult,
+    difference_flux_jy,
+    quality_flag,
+    total_magnitude,
+)
 from lc_discovery.providers.ztf.config import ZTF_BANDS
 
 # UCDs of the columns of the result file (ZTF gives none). A zero point is phot.calib, not
@@ -54,6 +62,15 @@ UNITS = {"pixels": "pix", "mag": "mag", "sec": "s", "arcsec": "arcsec", "days": 
 ANCILLARY = ("ccdid", "zpdiff", "clrcoeff", "diffmaglim", "sciinpseeing", "scisigpix", "scibckgnd",
              "forcediffimchisq")
 FLAGS = ("infobitssci", "diffimgstatus", "procstatus")
+# The upper limit is the SNU-sigma detection threshold at the source: an ancillary member of the
+# mag group, with the UCD of ZTF's own limit diffmaglim (UCD1+ "detection threshold"; stat.max may
+# not come first, and phot.mag first would make it a second value of the group).
+LIMIT_UCD = "instr.sensitivity;phot.mag"
+# The two difference fluxes in Jy: (column, error, ZTF flux column, ZTF error column, what it is).
+DIFFERENCE_FLUXES = (
+    ("diff_flux", "diff_flux_err", "forcediffimflux", "forcediffimfluxunc", "PSF fit"),
+    ("diff_flux_ap", "diff_flux_ap_err", "forcediffimfluxap", "forcediffimfluxuncap", "aperture"),
+)
 _BANDS = dict(zip(config.FILTERS, ZTF_BANDS))
 _PALOMAR = "palomar"
 
@@ -74,17 +91,32 @@ def _hjd(rows: Table, ra_deg: float, dec_deg: float) -> np.ndarray:
     return (middle.utc + middle.light_travel_time(star, kind="heliocentric")).jd
 
 
-def _calibration(code: str) -> PhotDM:
-    """The calibration of ``mag``: as the ZTF DR24 light curves, with its sources."""
-    band = _BANDS[code]
+_SOURCES = (
+    "Each image is calibrated against Pan-STARRS1 DR1 stars of its CCD quadrant (Masci et al. 2019, PASP 131, "
+    "018003, section 3.5.2); Pan-STARRS1 magnitudes are AB (Tonry et al. 2012, ApJ 750, 99, sections 1.1 and "
+    "1.2). Filter identifier and effective wavelength from the SVO Filter Profile Service, as for the ZTF DR24 "
+    "light curves."
+)
+
+
+def _difference_calibration(code: str, column: str, ztf_column: str, kind: str) -> PhotDM:
+    """The calibration of a difference flux in Jy: the AB zero point of ``mag``."""
     text = (
-        f"Calibration of mag, the total magnitude of guide section 6.5 ({config.GUIDE_URL}). Each image is "
-        "calibrated against Pan-STARRS1 DR1 stars of its CCD quadrant (Masci et al. 2019, PASP 131, 018003, "
-        "section 3.5.2); Pan-STARRS1 magnitudes are AB (Tonry et al. 2012, ApJ 750, 99, sections 1.1 and 1.2). "
-        "The magnitude assumes zero colour in the Pan-STARRS1 system (guide 6.5); with a known colour add "
-        "clrcoeff*(g-r) for g and r, clrcoeff*(r-i) for i. Filter identifier and effective wavelength from the "
-        "SVO Filter Profile Service, as for the ZTF DR24 light curves."
+        f"Calibration of {column}, {ztf_column} (the {kind} flux on the difference image, science minus "
+        f"reference image) in Jy: {ztf_column} * 3631 Jy * 10**(-0.4*zpdiff), the rescaling of guide section "
+        f"6.6, equations 9 and 10 ({config.GUIDE_URL}), to one zero point for all rows. A magnitude of it is the "
+        "difference magnitude of guide 6.4, zpdiff - 2.5*log10(" + ztf_column + "), for a transient; it does not "
+        "exist where the flux is negative. " + _SOURCES
     )
+    if kind == "aperture":
+        text += (" The guide does not say that zpdiff applies to the aperture flux; ZTF applied the curve-of-growth "
+                 "correction aperturecorr to it (column description). Not confirmed.")
+    return _photdm(code, text)
+
+
+def _photdm(code: str, text: str) -> PhotDM:
+    """AB, 3631 Jy at 0 mag, and the filter of the band."""
+    band = _BANDS[code]
     return PhotDM(
         photcal=PhotCal(zp_flux=band.zp_flux_jy, zp_flux_unit="Jy", zp_mag=0.0, zp_mag_unit="mag",
                         mag_sys=band.mag_sys, description=text),
@@ -94,7 +126,20 @@ def _calibration(code: str) -> PhotDM:
     )
 
 
-def _build_table(result: ZfpsResult, rows: Table) -> Table:
+def _calibration(code: str) -> PhotDM:
+    """The calibration of ``mag``: as the ZTF DR24 light curves, with its sources."""
+    text = (
+        f"Calibration of mag, the total magnitude of guide section 6.5 ({config.GUIDE_URL}). Each image is "
+        "calibrated against Pan-STARRS1 DR1 stars of its CCD quadrant (Masci et al. 2019, PASP 131, 018003, "
+        "section 3.5.2); Pan-STARRS1 magnitudes are AB (Tonry et al. 2012, ApJ 750, 99, sections 1.1 and 1.2). "
+        "The magnitude assumes zero colour in the Pan-STARRS1 system (guide 6.5); with a known colour add "
+        "clrcoeff*(g-r) for g and r, clrcoeff*(r-i) for i. Filter identifier and effective wavelength from the "
+        "SVO Filter Profile Service, as for the ZTF DR24 light curves."
+    )
+    return _photdm(code, text)
+
+
+def _build_table(code: str, result: ZfpsResult, rows: Table) -> Table:
     """Builds the issued columns: ours first, then every column of ZTF in its order."""
     unknown = [name for name in rows.colnames if name not in UCDS and name not in ("jd", "filter")]
     if unknown:
@@ -104,7 +149,7 @@ def _build_table(result: ZfpsResult, rows: Table) -> Table:
             url=config.STATUS_URL,
         )
     table = Table()
-    mag, mag_err = total_magnitude(rows)
+    mag, mag_err, mag_limit = total_magnitude(rows)
 
     def add(name, values, ucd, unit, description, mask=None):
         table[name] = MaskedColumn(np.asarray(values), mask=mask, unit=unit, description=description,
@@ -112,7 +157,7 @@ def _build_table(result: ZfpsResult, rows: Table) -> Table:
 
     ra, dec = result.header["input R.A."], result.header["input Dec."]
     add("hjd", _hjd(rows, ra, dec), "time.epoch", "d",
-        "Added by lc_discovery: Heliocentric Julian Date of the MIDDLE of the exposure, UTC: jd + exptime/2 + "
+        "Mid-exposure time, heliocentric. Added by lc_discovery: Heliocentric Julian Date of the MIDDLE of the exposure, UTC: jd + exptime/2 + "
         "the light travel time to the Sun's centre, computed with Astropy for Palomar and the position sent "
         "(ra, dec). The same definition as hjd of the ZTF DR24 light curves")
     add("jd", rows["jd"], "time.epoch", "d",
@@ -120,14 +165,27 @@ def _build_table(result: ZfpsResult, rows: Table) -> Table:
         "(topocentric): ZTF does not say so, but for BT Com it matched the DR24 hjd of the same exposures "
         "within 0.012 s once exptime/2 and the heliocentric correction were added")
     add("mag", mag, "phot.mag;em.opt", "mag",
-        "Added by lc_discovery: total magnitude of guide section 6.5, zpdiff - 2.5*log10(forcediffimflux + "
+        "Magnitude of the star, AB. Added by lc_discovery: total magnitude of guide section 6.5, zpdiff - 2.5*log10(forcediffimflux + "
         "10**(0.4*(zpdiff - nearestrefmag))), with the PSF-fit difference flux. Empty where SNR_tot <= 3 (the "
         "guide gives an upper limit there), where there is no measurement, or where no reference-image source "
         "is within 1 arcsec", ~np.isfinite(mag))
     add("mag_err", mag_err, "stat.error;phot.mag;em.opt", "mag",
-        "Added by lc_discovery: 1.0857 / SNR_tot (guide 6.5); empty where mag is empty", ~np.isfinite(mag_err))
+        "Error of mag. Added by lc_discovery: 1.0857 / SNR_tot (guide 6.5); empty where mag is empty", ~np.isfinite(mag_err))
+    add("mag_limit", mag_limit, LIMIT_UCD, "mag",
+        f"Limiting magnitude where the star is too faint, AB. Added by lc_discovery: upper limit of guide section 6.5, item 3, zpdiff - 2.5*log10(SNU * Fluxunc_tot) "
+        f"with SNU = {config.SNU:g} (guide 6.4): the star is fainter than this. Given only where SNR_tot <= "
+        f"{config.SNT:g} in a measurement with a reference-image source within 1 arcsec, so exactly where mag is "
+        "empty for that reason; AB, as mag", ~np.isfinite(mag_limit))
+    for column, error, ztf_column, ztf_error, kind in DIFFERENCE_FLUXES:
+        flux, flux_err = difference_flux_jy(rows, ztf_column, ztf_error, _BANDS[code].zp_flux_jy)
+        add(column, flux, "phot.flux;arith.diff;em.opt", "Jy",
+            f"Flux change since the reference image, {kind}. Added by lc_discovery: {ztf_column} * 3631 Jy * 10**(-0.4*zpdiff), the {kind} difference flux on "
+            "one zero point (guide 6.6, eq. 9); empty where there is no measurement", ~np.isfinite(flux))
+        add(error, flux_err, "stat.error;phot.flux", "Jy",
+            f"Error of {column}. Added by lc_discovery: {ztf_error} * 3631 Jy * 10**(-0.4*zpdiff) (guide 6.6, eq. 10); empty where "
+            "there is no measurement", ~np.isfinite(flux_err))
     add("quality_flag", quality_flag(rows, mag), "meta.code.qual", None,
-        "Added by lc_discovery, not by ZTF: 0 = all checks passed, otherwise the sum of: "
+        "Quality flag, 0 = good. Added by lc_discovery, not by ZTF: 0 = all checks passed, otherwise the sum of: "
         + "; ".join(f"{value} {rule}" for value, rule in CHECKS))
     for name in rows.colnames:
         if name in ("jd", "filter"):
@@ -210,8 +268,10 @@ def _description(code: str, rows: Table, table: Table, name: str, request_id: st
         f"ZTF {_BANDS[code].filter_name[-1]} light curve of {name}: ZTF forced photometry on difference images at "
         f"the given position, job {request_id} of the ZTF Forced-Photometry Service ({config.PORTAL_URL}). "
         "forcediffimflux is the flux on the difference image (science minus reference image), in DN with the zero "
-        "point zpdiff of each row; it has no PHOTCAL group, because its zero point changes from row to row. mag adds "
-        "the flux of the star in the reference image (nearestrefmag). The PSF-fit and aperture difference fluxes "
+        "point zpdiff of each row; it has no PHOTCAL group, because its zero point changes from row to row. "
+        "diff_flux and diff_flux_ap are forcediffimflux and forcediffimfluxap in Jy on one zero point, each with "
+        "a PHOTCAL group. mag adds the flux of the star in the reference image (nearestrefmag); where it is too "
+        "faint, mag_limit gives the upper limit instead. The PSF-fit and aperture difference fluxes "
         "differ by a few percent, depending on the filter; which one is on the scale of nearestrefmag is not "
         "documented."
     )
@@ -235,15 +295,26 @@ def issue_votable(code: str, result: ZfpsResult, request: ForcedRequest, request
     rows = result.rows[result.rows["filter"] == code]
     position = request.position
     name = position.object_name or f"ZTF {position.ra_deg:.5f} {position.dec_deg:+.5f}"
-    table = _build_table(result, rows)
+    table = _build_table(code, result, rows)
     measurement = Measurement(
         {"hjd": "time.epoch;meta.main", "jd": "time.start", "mag": "phot.mag", "mag_err": "stat.error;phot.mag",
          "quality_flag": "meta.code.qual", **{flag: "meta.code.qual" for flag in FLAGS},
-         **{column: UCDS[column] for column in ANCILLARY}},
+         "mag_limit": LIMIT_UCD, **{column: UCDS[column] for column in ANCILLARY}},
         description="One value, mag. hjd (the main time) is the heliocentric middle of the exposure, jd its "
         "topocentric start. Flags: quality_flag (a decision of lc_discovery), " + ", ".join(FLAGS)
-        + " (of ZTF). Ancillary, not values: " + ", ".join(ANCILLARY) + ".",
+        + " (of ZTF). Ancillary, not values: mag_limit (the upper limit where mag is empty), "
+        + ", ".join(ANCILLARY) + ".",
     )
+    differences = [
+        Measurement(
+            {"hjd": "time.epoch;meta.main", "jd": "time.start", column: "phot.flux", error: "stat.error;phot.flux",
+             "quality_flag": "meta.code.qual", **{flag: "meta.code.qual" for flag in FLAGS},
+             **({"aperturecorr": UCDS["aperturecorr"]} if kind == "aperture" else {})},
+            description=f"One value, {column}, the {kind} difference flux in Jy. Times and flags as for mag."
+            + (" Ancillary: aperturecorr." if kind == "aperture" else ""),
+        )
+        for column, error, _, _, kind in DIFFERENCE_FLUXES
+    ]
     description = _description(code, rows, table, name, request_id)
     if notes:
         description += " " + " ".join(notes)
@@ -252,7 +323,10 @@ def issue_votable(code: str, result: ZfpsResult, request: ForcedRequest, request
         buffer, table, f"{name} ZTF forced photometry {_BANDS[code].filter_name}",
         refposition="HELIOCENTER", timescale="UTC", timeorigin=0.0, binary=False,
         time_systems={"jd": TimeSys(refposition="TOPOCENTER", timeorigin=0.0, timescale="UTC")},
-        calibrations={"mag": [_calibration(code)]}, measurements=[measurement],
+        calibrations={"mag": [_calibration(code)],
+                      **{column: [_difference_calibration(code, column, ztf_column, kind)]
+                         for column, _, ztf_column, _, kind in DIFFERENCE_FLUXES}},
+        measurements=[measurement, *differences],
         infos=[
             {"name": "quality_flag", "value": "; ".join(f"{value}: {rule}" for value, rule in CHECKS),
              "content": "A decision of lc_discovery, not a ZTF product; no epoch is removed. Values 1 to 4 are the "

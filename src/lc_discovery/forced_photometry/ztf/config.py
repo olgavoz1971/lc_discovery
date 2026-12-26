@@ -42,6 +42,7 @@ FILTERS = ("ZTF_g", "ZTF_r", "ZTF_i")
 
 NO_VALUE = -99999.0  # written where there is no measurement (procstatus 55, our result)
 SNT = 3.0  # guide, section 6.4: below it the guide gives an upper limit
+SNU = 5.0  # guide, section 6.4: "We recommend SNT = 3 and SNU = 5"; the limit is SNU sigma
 REFERENCE_MAX_ARCSEC = 1.0  # guide, section 6.5: dnearestrefsrc < 1 arcsec
 CITATION = (
     "Masci et al. 2019, PASP 131, 018003; Masci et al. 2023, arXiv:2305.16279 "

@@ -22,6 +22,7 @@ from lc_discovery.errors import ProviderUnavailableError
 from lc_discovery.forced_photometry.base import ForcedRequest, TaskState, Ticket
 from lc_discovery.forced_photometry.ztf import client
 from lc_discovery.forced_photometry.ztf.service import ZtfForcedService, plan
+from lc_discovery.forced_photometry.ztf.table import parse_result, total_magnitude
 
 DATA = Path(__file__).parent / "data" / "ztf_forced" / "bt_com_5315431_sample.txt"
 LOGIN = {"email": "someone@example.org", "password": "not-a-real-password"}
@@ -80,6 +81,29 @@ def test_result_gives_one_votable_per_filter_that_reads_strictly(monkeypatch):
     assert int(r_band["quality_flag"][no_measurement][0]) & 16
     g_band = parse_single_table(io.BytesIO(result.light_curves[0].votable)).to_table()
     assert np.isclose(g_band["mag"][0], 15.3024, atol=1e-4)  # row 0, worked in docs/providers/ztf_forced_photometry.md
+
+
+def test_limit_where_mag_is_empty_and_difference_fluxes_in_jansky(monkeypatch):
+    """Guide 6.5 item 3 (limit), 6.6 eq. 9 and 10 (one zero point); the sample has no faint row, so one is made."""
+    rows = parse_result(DATA.read_text(), "sample").rows
+    rows["forcediffimflux"][0] = -10 ** (0.4 * (rows["zpdiff"][0] - rows["nearestrefmag"][0]))  # Flux_tot = 0
+    mag, _, mag_limit = total_magnitude(rows)
+    usable = rows["procstatus"] != 55
+    assert np.isnan(mag[0]) and np.isfinite(mag_limit[0])
+    assert (np.isfinite(mag[usable]) ^ np.isfinite(mag_limit[usable])).all() and np.isnan(mag_limit[~usable]).all()
+
+    def answer(method, url, **kwargs):
+        return _Answer(_jobs_page(JOB)) if url == client.config.STATUS_URL else _Answer(DATA.read_text())
+
+    monkeypatch.setattr(client.requests, "request", answer)
+    result = ZtfForcedService().task_result(_ticket(datetime(2026, 12, 25, 5, 56, tzinfo=timezone.utc)), LOGIN)
+    curve = VOLightCurve(io.BytesIO(result.light_curves[0].votable), strict=True)
+    assert len(curve.measurements) == 3
+    g_band = parse_single_table(io.BytesIO(result.light_curves[0].votable)).to_table()
+    scale = 3631 * 10 ** (-0.4 * g_band["zpdiff"][0])
+    assert np.isclose(g_band["diff_flux"][0], g_band["forcediffimflux"][0] * scale, rtol=1e-12)
+    assert np.isclose(g_band["diff_flux_ap_err"][0], g_band["forcediffimfluxuncap"][0] * scale, rtol=1e-12)
+    assert str(g_band["diff_flux"].unit) == "Jy" and g_band["mag_limit"].mask.all()  # BT Com: no faint g row
 
 
 @pytest.mark.parametrize(
