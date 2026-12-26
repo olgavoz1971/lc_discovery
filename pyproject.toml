@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lc_discovery"
-version = "0.0.3"
+version = "0.0.4"
 description = "Light-curve discovery: catalogue search and calibrated VOTable fetch"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,11 +17,11 @@ dependencies = [
     "pandas",
     "requests",
     "pyvo",
-    "volightcurve @ git+https://github.com/olgavoz1971/volightcurve.git",
+    "volightcurve @ git+https://github.com/olgavoz1971/volightcurve.git@v0.1.1",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "volightcurve[read] @ git+https://github.com/olgavoz1971/volightcurve.git"]
+dev = ["pytest", "volightcurve[read] @ git+https://github.com/olgavoz1971/volightcurve.git@v0.1.1"]
 tess = ["lightkurve"]
 kepler_k2 = ["lightkurve"]
 scripts = ["astroquery"]
