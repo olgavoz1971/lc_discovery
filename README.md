@@ -2,17 +2,43 @@
 
 Licence: [MIT](LICENSE).
 
-Catalogue search and calibrated light-curve fetch. Install from this tree:
+Catalogue search and calibrated light-curve fetch.
+
+## Install
+
+The library alone, from a release tag (no clone needed; it brings the matching
+`volightcurve`):
 
 ```bash
-pip install -e .
-# with tests
-pip install -e ".[dev]"
-# TESS archive plugin (installs Lightkurve; see below)
-pip install -e ".[tess]"
-# Kepler and K2 archive plugin (installs Lightkurve)
-pip install -e ".[kepler_k2]"
+pip install "lc_discovery @ git+https://github.com/olgavoz1971/lc_discovery.git@v0.1.0"
+# with an extra, for example the TESS archive plugin (installs Lightkurve; see below)
+pip install "lc_discovery[tess] @ git+https://github.com/olgavoz1971/lc_discovery.git@v0.1.0"
 ```
+
+Extras: `tess` and `kepler_k2` (Lightkurve), `coverage` (mocpy), `scripts`
+(astroquery), `tools` (mocpy, tess-point), `dev` (pytest).
+
+Two lines are released. `v0.1.0` writes the annotation of the light-curve
+annotation proposal and needs `volightcurve` 0.2.x; it stops at import with
+any other version. `v0.0.4` (with `volightcurve` v0.1.1) writes the annotation
+of the IVOA Note *Time Series: Annotation of light curves in VOTable* (Nebot
+et al. 2023); it is frozen. Both have the same package names, so each needs its
+own virtual environment.
+
+**Agents and their users: clone the tag.** The agent skills
+(`.cursor/skills/`), the helper scripts (`scripts/`), the developer tools
+(`tools/`) and `docs/` are not part of the installed package; they come only
+with a clone:
+
+```bash
+git clone --branch v0.1.0 https://github.com/olgavoz1971/lc_discovery.git
+cd lc_discovery
+pip install ".[scripts]"
+```
+
+**Development:** from a clone, `pip install -e ".[dev]"`. An editable install
+keeps the version it had when it was installed: reinstall it after a version
+change.
 
 Search for and retrieve light curves from the registered archives. The package knows nothing about any application, plot or UI. The
 public calls are `list_missions`, `search`, `resolve_target`,
@@ -407,7 +433,7 @@ product is 1.5.
 
 One command writes an HTML page that draws a mission's spatial coverage
 (its MOC, `coverage.spatial`) over a sky survey in Aladin Lite. It needs
-the extra `coverage` (mocpy): `pip install -e ".[coverage]"`.
+the extra `coverage` (mocpy, see [Install](#install)).
 
 ```bash
 python -m lc_discovery.coverage_view gaia_dr2_gavo --out-dir maps
