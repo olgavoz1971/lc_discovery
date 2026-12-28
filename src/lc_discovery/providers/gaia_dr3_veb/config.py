@@ -11,6 +11,14 @@ TAP_URL = "https://skvo.science.upjs.sk/tap"
 TAP_QUERY_DIALECT = TapQueryDialect.ADQL_2_1
 MAX_DISCOVERY_SEARCH_RADIUS_DEG = 10.0
 SSA_TABLE = "gaiadr3_eb.ts_ssa"
+# Mean magnitudes of the source, joined to the SSA rows by source_id.
+SOURCE_TABLE = "gaiadr3_eb.gaia_source_lite_eb"
+# The search row's mag is the mean magnitude of its own band, by ssa_bandpass.
+MEAN_MAG_BY_BANDPASS = {
+    "Gaia G": "phot_g_mean_mag",
+    "Gaia BP": "phot_bp_mean_mag",
+    "Gaia RP": "phot_rp_mean_mag",
+}
 
 FACILITY_NAME = "Gaia"
 INSTRUMENT_NAME = "Gaia"
@@ -40,12 +48,25 @@ SSA_SELECT_COLUMNS = (
 
 
 def _select_clause() -> str:
-    """Returns the shared SSA SELECT column list.
+    """Returns the shared SELECT column list: the SSA columns and the mean magnitudes.
 
     Returns:
-        str: Comma-separated SSA column names.
+        str: Comma-separated column names, prefixed ``s.`` (SSA) and ``g.`` (source).
     """
-    return ", ".join(SSA_SELECT_COLUMNS)
+    columns = [f"s.{name}" for name in SSA_SELECT_COLUMNS]
+    columns += [f"g.{name}" for name in MEAN_MAG_BY_BANDPASS.values()]
+    return ", ".join(columns)
+
+
+def _from_clause() -> str:
+    """Returns the SSA table joined to the source table by ``source_id``.
+
+    The outer join keeps a light curve whose source has no row in the source table.
+
+    Returns:
+        str: The ADQL FROM clause content.
+    """
+    return f"{SSA_TABLE} AS s LEFT OUTER JOIN {SOURCE_TABLE} AS g ON g.source_id = s.source_id"
 
 
 def _time_bound_clauses(
@@ -67,9 +88,9 @@ def _time_bound_clauses(
     """
     clauses: list[str] = []
     if time_start_mjd is not None:
-        clauses.append(f"t_max > {float(time_start_mjd)}")
+        clauses.append(f"s.t_max > {float(time_start_mjd)}")
     if time_end_mjd is not None:
-        clauses.append(f"t_min < {float(time_end_mjd)}")
+        clauses.append(f"s.t_min < {float(time_end_mjd)}")
     return clauses
 
 
@@ -90,14 +111,14 @@ def adql_catalog_by_source_id(
         str: Complete ADQL query string.
     """
     predicates = [
-        f"source_id = {int(source_id)}",
+        f"s.source_id = {int(source_id)}",
         *_time_bound_clauses(
             time_start_mjd=time_start_mjd,
             time_end_mjd=time_end_mjd,
         ),
     ]
     where = " AND ".join(predicates)
-    return f"SELECT {_select_clause()} FROM {SSA_TABLE} WHERE {where}"
+    return f"SELECT {_select_clause()} FROM {_from_clause()} WHERE {where}"
 
 
 def adql_catalog_cone(
@@ -130,7 +151,7 @@ def adql_catalog_cone(
     ra = float(ra_deg)
     dec = float(dec_deg)
     predicates = [
-        f"1 = CONTAINS(ssa_location, CIRCLE({ra}, {dec}, {radius_deg}))",
+        f"1 = CONTAINS(s.ssa_location, CIRCLE({ra}, {dec}, {radius_deg}))",
         *_time_bound_clauses(
             time_start_mjd=time_start_mjd,
             time_end_mjd=time_end_mjd,
@@ -138,4 +159,4 @@ def adql_catalog_cone(
     ]
     where = " AND ".join(predicates)
     top = adql_top_limit_clause(row_limit)
-    return f"SELECT {top}{_select_clause()} FROM {SSA_TABLE} WHERE {where}"
+    return f"SELECT {top}{_select_clause()} FROM {_from_clause()} WHERE {where}"

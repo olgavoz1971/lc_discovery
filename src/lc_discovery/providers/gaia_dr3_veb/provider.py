@@ -52,8 +52,10 @@ class GaiaDr3VebProvider(MissionLightcurveProvider):
         "(the mission)."
       "\nSearch row columns: distance_arcsec, ra_deg, dec_deg, object_name, filter_name and "
       "lc_key are always filled. Three rows per source (G, BP, RP). Also filled: t_min and "
-      "t_max (MJD of that series), n_points (points in that band), object_class (for "
-      "example EB*), survey, provider_note. Empty: mag, filter_identifier, period, epoch."
+      "t_max (MJD of that series), n_points (points in that band), mag (the Gaia DR3 mean "
+      "magnitude of that band: phot_g_mean_mag, phot_bp_mean_mag or phot_rp_mean_mag of "
+      "gaiadr3_eb.gaia_source_lite_eb), object_class (for example EB*), survey, "
+      "provider_note. Empty: filter_identifier, period, epoch."
     )
     data_group = "gaia_dr3_epoch_photometry"
     is_subset = True

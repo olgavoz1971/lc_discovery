@@ -39,6 +39,10 @@ def _sample_ssa_table() -> Table:
             "ssa_collection": ["Gaia DR3"] * 3,
             "t_min": [56889.6511, 56889.650676, 56889.651],
             "t_max": [57887.5337, 57887.709377, 57887.5336],
+            # neutral test values, one per band, the same in every row (one source)
+            "phot_g_mean_mag": [10.0] * 3,
+            "phot_bp_mean_mag": [11.0] * 3,
+            "phot_rp_mean_mag": [9.0] * 3,
         }
     )
 
@@ -51,6 +55,8 @@ def test_map_ssa_table_to_catalog_builds_lc_keys(monkeypatch):
     )
     assert len(catalog) == 3
     assert set(catalog["filter_name"]) == {"Gaia RP", "Gaia G", "Gaia BP"}
+    mags = dict(zip(catalog["filter_name"], catalog["mag"]))
+    assert mags == {"Gaia G": 10.0, "Gaia BP": 11.0, "Gaia RP": 9.0}  # each band its own
 
     lc_key = catalog["lc_key"][0]
     payload = decode_lc_key(lc_key)["payload"]
@@ -65,10 +71,14 @@ def test_veb_adql_source_id_query():
         time_start_mjd=56889.0,
         time_end_mjd=60000.0,
     )
-    assert "FROM gaiadr3_eb.ts_ssa" in adql
-    assert f"source_id = {AA_AND.source_id}" in adql
-    assert "t_max > 56889.0" in adql
-    assert "t_min < 60000.0" in adql
+    assert (
+        "FROM gaiadr3_eb.ts_ssa AS s LEFT OUTER JOIN gaiadr3_eb.gaia_source_lite_eb AS g "
+        "ON g.source_id = s.source_id"
+    ) in adql
+    assert "g.phot_g_mean_mag, g.phot_bp_mean_mag, g.phot_rp_mean_mag" in adql
+    assert f"s.source_id = {AA_AND.source_id}" in adql
+    assert "s.t_max > 56889.0" in adql
+    assert "s.t_min < 60000.0" in adql
     assert "accref" in adql
     assert adql.startswith("SELECT ")
 
@@ -80,7 +90,7 @@ def test_veb_adql_cone_query():
         dec_deg=AA_AND.dec_deg,
         radius_arcsec=10.0,
     )
-    assert "1 = CONTAINS(ssa_location, CIRCLE(" in adql
+    assert "1 = CONTAINS(s.ssa_location, CIRCLE(" in adql
     assert "'ICRS'" not in adql
     assert f"CIRCLE({AA_AND.ra_deg}, {AA_AND.dec_deg}," in adql
 

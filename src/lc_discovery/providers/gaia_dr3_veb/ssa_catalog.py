@@ -11,6 +11,7 @@ from astropy.table import Table
 
 from lc_discovery.catalog_schema import empty_catalog_table, validate_catalog_table
 from lc_discovery.lc_key import encode_lc_key
+from lc_discovery.providers.gaia_dr3_veb import config
 from lc_discovery.shared.tap_ssa_row import (
     object_class_from_ssa_row,
     parse_ssa_location,
@@ -27,6 +28,9 @@ def map_ssa_row_to_catalog_dict(
     distance_arcsec: float,
 ) -> dict[str, Any] | None:
     """Converts one VEB SSA TAP row to a standard discovery catalogue row dict.
+
+    ``mag`` is the mean magnitude of the row's own band (``config.MEAN_MAG_BY_BANDPASS``),
+    empty when the source table gives none or the band is not one of the three.
 
     Args:
         row: TAP result row with SSA columns.
@@ -84,6 +88,13 @@ def map_ssa_row_to_catalog_dict(
             catalog_row["n_points"] = int(n_points)
         except (TypeError, ValueError):
             pass
+    mag_column = config.MEAN_MAG_BY_BANDPASS.get(filter_name)
+    if mag_column is None:
+        logger.warning("%s: no mean magnitude for bandpass %r", config.DISPLAY_NAME, filter_name)
+    else:
+        mean_mag = row_value(row, mag_column)
+        if mean_mag is not None:
+            catalog_row["mag"] = float(mean_mag)
     return catalog_row
 
 
