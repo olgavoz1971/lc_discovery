@@ -41,7 +41,7 @@ def _param(parent: ET.Element, name: str) -> ET.Element | None:
 
 
 def _ensure_param(parent: ET.Element, name: str, value: str) -> None:
-    """Sets a char PARAM on a parent, adding it when absent.
+    """Adds a char PARAM to a parent when absent; a PARAM the archive gives is kept.
 
     Args:
         parent (xml.etree.ElementTree.Element): Parent element.
@@ -55,8 +55,8 @@ def _ensure_param(parent: ET.Element, name: str, value: str) -> None:
         found.set("name", name)
         found.set("datatype", "char")
         found.set("arraysize", "*")
+        found.set("value", value)
         parent.insert(0, found)
-    found.set("value", value)
 
 
 _PHOTCAL_ATTRIBUTES = {"ucd": "phot", "utype": "PhotDM:PhotCal"}
@@ -152,14 +152,101 @@ def _annotate(table: ET.Element, parent: ET.Element, group: ET.Element) -> None:
     parent.insert(list(parent).index(group) + 1, measure)
 
 
+def _served_annotated(groups: list[ET.Element], root: ET.Element) -> bool:
+    """Tells whether the archive file already carries the proposal's annotation.
+
+    Such a file has a ``zeroPointType`` in a photcal group or a ``measure`` group;
+    a file of the earlier service has neither.
+
+    Args:
+        groups (list): The photcal GROUP elements of the file.
+        root (xml.etree.ElementTree.Element): The VOTABLE element.
+
+    Returns:
+        bool: True for a file in the proposal's style.
+    """
+    if any(_param(group, "zeroPointType") is not None for group in groups):
+        return True
+    return any(
+        _local(g.tag) == "GROUP" and (g.get("name") or "").lower() == "measure" for g in root.iter()
+    )
+
+
+def _check_served_annotation(table: ET.Element, groups: list[ET.Element], root: ET.Element) -> None:
+    """Checks what the host relies on in a file the archive already annotates.
+
+    Every photcal group has a Gaia DR3 filter identifier, a ``zeroPointType`` and
+    the proposal's ``ucd`` and ``utype``; the file has a measure group; every
+    FIELDref of the photcal and measure groups names a FIELD of the table.
+
+    Raises:
+        ValueError: When one of these does not hold; the plugin must then be reviewed.
+    """
+    field_ids = {f.get("ID") for f in table if _local(f.tag) == "FIELD" and f.get("ID")}
+    for group in groups:
+        filter_param = _param(group, "filterIdentifier")
+        filter_id = str(filter_param.get("value") or "").strip() if filter_param is not None else ""
+        if filter_id not in config.GAIA_DR3_FILTER_IDENTIFIERS:
+            raise ValueError(f"{config.DISPLAY_NAME}: photcal group with filter {filter_id!r}; review the plugin.")
+        if _param(group, "zeroPointType") is None:
+            raise ValueError(f"{config.DISPLAY_NAME}: a photcal group of {filter_id} has no zeroPointType.")
+        for key, value in _PHOTCAL_ATTRIBUTES.items():
+            if group.get(key) != value:
+                raise ValueError(
+                    f"{config.DISPLAY_NAME}: a photcal group of {filter_id} has {key}={group.get(key)!r},"
+                    f" expected {value!r}."
+                )
+    measures = [
+        g for g in root.iter() if _local(g.tag) == "GROUP" and (g.get("name") or "").lower() == "measure"
+    ]
+    if not measures:
+        raise ValueError(f"{config.DISPLAY_NAME}: the annotated file has no measure group.")
+    for group in [*groups, *measures]:
+        for ref in [c.get("ref") for c in group if _local(c.tag) == "FIELDref"]:
+            if ref not in field_ids:
+                raise ValueError(f"{config.DISPLAY_NAME}: a group names {ref!r}, which is no FIELD of the table.")
+
+
+EDITS_NOTE = "Changed by lc_discovery: "
+
+
+def _table_edits(table: ET.Element) -> list[str]:
+    """Lists the table edits ``enrich_votable`` is about to make, for the description.
+
+    What the archive gives is kept, so only additions are listed: none when the archive
+    already gives the facility, the instrument and the ``ref`` of ``epoch``.
+
+    Args:
+        table (xml.etree.ElementTree.Element): The light-curve TABLE, before the edits.
+
+    Returns:
+        list[str]: One phrase per edit.
+    """
+    edits = []
+    for name, value in (("facility_name", config.FACILITY_NAME), ("instrument_name", config.INSTRUMENT_NAME)):
+        found = _param(table, name)
+        if found is None:
+            edits.append(f"{name} {value} added")
+    epoch = _param(table, "epoch")
+    if epoch is not None and not epoch.get("ref"):
+        edits.append('epoch gets ref="ts", the TIMESYS of the time column')
+    return edits
+
+
 def enrich_votable(payload: bytes) -> bytes:
     """Applies the documented Gaia DR3 VEB corrections to a VOTable.
 
-    The archive table name, description, and column names are kept. The
-    flux zero point and its unit are replaced for the three Gaia filters: 1 e-/s
-    (UCD ``phot.flux``) at the ``referenceMagnitude`` of the filter. Facility and
-    instrument are set to ``Gaia``. With one photcal group, the group gets the
-    proposal's ``ucd`` and ``utype`` and a measure group is added.
+    The archive table name, description, and column names are kept. Facility and
+    instrument are added as ``Gaia`` when the file has none; the ``epoch`` PARAM gets
+    ``ref="ts"`` when it has no ``ref``. Values the archive gives are kept.
+
+    A file the archive already annotates in the proposal's style (a ``zeroPointType``
+    or a ``measure`` group) keeps its photcal and measure groups as served; they are
+    only checked (``_check_served_annotation``). A file of the earlier service gets the
+    corrections of that service: the flux zero point and its unit are replaced for the
+    three Gaia filters, 1 e-/s (UCD ``phot.flux``) at the ``referenceMagnitude`` of the
+    filter, and with one photcal group, the group gets the proposal's ``ucd`` and
+    ``utype`` and a measure group is added.
 
     Args:
         payload (bytes): Downloaded ``accref`` VOTable.
@@ -189,6 +276,7 @@ def enrich_votable(payload: bytes) -> bytes:
             f"{config.DISPLAY_NAME}: retrieved lightcurve is missing TABLE description metadata."
         )
 
+    edits = _table_edits(table)
     _ensure_param(table, "facility_name", config.FACILITY_NAME)
     _ensure_param(table, "instrument_name", config.INSTRUMENT_NAME)
 
@@ -197,6 +285,16 @@ def enrich_votable(payload: bytes) -> bytes:
         for group in parent:
             if _local(group.tag) == "GROUP" and group.get("name") == "photcal":
                 photcal_groups.append((parent, group))
+    groups = [group for _parent, group in photcal_groups]
+    if _served_annotated(groups, root):
+        _check_served_annotation(table, groups, root)
+        logger.info("%s: the archive file is annotated; its groups are kept as served", config.DISPLAY_NAME)
+        photcal_groups = []  # nothing below changes the served groups
+        if edits:
+            table_description = next(c for c in table if _local(c.tag) == "DESCRIPTION")
+            table_description.text = (
+                table_description.text.rstrip() + "\n\n" + EDITS_NOTE + "; ".join(edits) + "."
+            )
     for _parent, group in photcal_groups:
         filter_param = _param(group, "filterIdentifier")
         if filter_param is None:
@@ -241,7 +339,13 @@ def enrich_votable(payload: bytes) -> bytes:
 
     epoch = _param(table, "epoch")
     if epoch is not None:
-        epoch.set("ref", "ts")
+        if not epoch.get("ref"):
+            epoch.set("ref", "ts")
+        timesys_ids = {e.get("ID") for e in root.iter() if _local(e.tag) == "TIMESYS"}
+        if epoch.get("ref") not in timesys_ids:
+            raise ValueError(
+                f"{config.DISPLAY_NAME}: epoch has ref={epoch.get('ref')!r}, which names no TIMESYS of the file."
+            )
 
     if root.tag.startswith("{"):
         ET.register_namespace("", _VOTABLE_NS)

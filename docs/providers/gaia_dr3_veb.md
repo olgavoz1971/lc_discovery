@@ -32,6 +32,20 @@ The points are not in the TAP result. Retrieval downloads the `accref` URL from 
 
 ## 3. What we change
 
+The service now serves its files annotated in the Proposal's style: two
+photcal groups for the flux `phot` (`Pogson`, 1 `s**-1` at
+`zero_point_vegamag`, and `LinearFlux`, to Jy) and a measure group. Such a
+file (a photcal group with `zeroPointType`, or a measure group) keeps its
+photcal and measure groups as served. The plugin only checks them, and stops
+with an error when a photcal group has no Gaia DR3 filter identifier, no
+`zeroPointType`, or not `ucd="phot"` and `utype="PhotDM:PhotCal"`, when the
+file has no measure group, or when a group names no FIELD of the table. The
+table edits below (facility, instrument, `epoch`) are made for both kinds of
+file. In an annotated file, the TABLE description then ends with a sentence
+that lists those of them that changed the file, starting "Changed by
+lc_discovery:"; when the archive gives all three, nothing is added. A file of the earlier service, with neither, gets the corrections
+below, unchanged.
+
 The flux column is in electron/s (`s**-1`). The file carries a flux zero
 point in Jy. That value and its unit are discarded for the filters below.
 The flux zero point is set to `1` `s**-1`, with UCD `phot.flux` (the archive
@@ -43,9 +57,9 @@ For example, the recorded BP file gives `zero_point_vegamag` =
 `25.3385422158` mag. Retrieval stops with an error if that PARAM is missing,
 empty or not in `mag`.
 
-The archive table name and description are kept. Facility is set to
-`Gaia` and instrument to `Gaia`, from this provider's config. The
-archive product does not carry those names.
+The archive table name and description are kept. Values the archive
+gives in the TABLE PARAMs are not changed. When the file has no `facility_name` or
+`instrument_name`, it is added as `Gaia`, from this provider's config.
 
 When the product has one photcal group, it gets `ucd="phot"` and
 `utype="PhotDM:PhotCal"` (Proposal 3.1), and a measure group (Proposal 3.2)
@@ -59,4 +73,6 @@ column, when the group already has another `ucd` or `utype`, or when the file
 already has a measure group.
 
 The folding `epoch` parameter keeps its published value, already
-`JD-2455197.5` like the time column. It receives `ref="ts"`.
+`JD-2455197.5` like the time column. When it has no `ref`, it receives
+`ref="ts"`; a `ref` the archive gives is kept. Retrieval stops with an
+error when that `ref` names no TIMESYS of the file.

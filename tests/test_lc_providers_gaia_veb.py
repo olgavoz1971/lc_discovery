@@ -151,3 +151,27 @@ def test_veb_patch_writes_the_proposed_annotation():
     assert measurement.values() == ["phot"] and measurement.columns("time") == ["obs_time"]
     assert curve.error_link("phot").column == "flux_error"
     assert not curve.calibration_problems()
+
+
+def test_veb_file_served_annotated_keeps_its_groups():
+    """The annotated BP file of the current service: both photcal groups and the measure group as served."""
+    import io
+    from pathlib import Path
+
+    from volightcurve import VOLightCurve
+
+    from lc_discovery.providers.gaia_dr3_veb.fetch_metadata import enrich_votable
+
+    raw = (Path(__file__).parent / "data" / "gaia_dr3_veb_bp_annotated.xml").read_bytes()
+    payload = enrich_votable(raw)
+    curve = VOLightCurve(io.BytesIO(payload), strict=True)
+    types = [p.photcal.zero_point.type_word for p in curve.calibrations["phot"]]
+    assert types == ["Pogson", "LinearFlux"]
+    assert [w.kind for w in curve.ways_to_jy("phot")] == ["linear"]
+    [measurement] = curve.measurements
+    assert measurement.values() == ["phot"] and curve.error_link("phot").column == "flux_error"
+    assert not curve.calibration_problems()
+    assert (
+        'Changed by lc_discovery: facility_name Gaia added; instrument_name Gaia added; '
+        'epoch gets ref="ts", the TIMESYS of the time column.</DESCRIPTION>'
+    ) in payload.decode()
